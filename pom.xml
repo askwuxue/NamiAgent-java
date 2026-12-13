@@ -39,6 +39,7 @@
         <module>l08-mcp</module>
         <module>l09-subagents</module>
         <module>l10-planning</module>
+        <module>l11-memory</module>
     </modules>
 
     <dependencies>

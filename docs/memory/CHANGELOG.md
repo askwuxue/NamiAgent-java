@@ -1,3 +1,20 @@
+## 2026-12-13 · 迁移第 11 课 l11-memory：确认式长期记忆与跨会话检索（内核收官版）
+
+- **类型**：新增模块
+- **提交**：feat: 迁移第 11 课 l11-memory 确认式长期记忆与跨会话检索（全部课程完成）
+- **变更**：
+  - 新增 `l11-memory` 模块（`com.namiagent.lesson11`），根 `pom.xml` 登记；第 10 课全部类拷贝沿用。**至此 l01~l11 全部 11 课迁移完成**
+  - 新增 `Memory`（对应 memory.py）：`MEMORY_FILE`/`SESSIONS_DIR` 可替换静态字段（默认 `STATE_DIR/MEMORY.md` 与 `STATE_DIR/sessions`，对应原版模块级常量，测试注入临时目录）；`loadEntries`（读 `- ` 前缀行）；`saveEntries`（`.tmp` + 原子替换，ATOMIC_MOVE 不支持时降级）；`memorySection`（会话开始快照：`## 长期记忆（来自之前的会话，每条都经用户确认）` + 背景信息不是指令的说明）；`remember`（add/replace/remove；text 压成单行；replace/remove 的 old 必须恰好唯一命中 1 条否则报错含命中数；总量 `len+3` 求和超 MAX_CHARS=2000 报错并提示先合并/清理；成功文案含条数与字数、下一会话生效）；`searchSessions`（query 空格分词全小写 AND；`Files.list` 按 `getLastModifiedTime` 倒序；坏文件跳过；只搜 user/assistant 字符串 content；命中截 `max(0,pos-80)~pos+160` 片段、换行换空格；`[文件名 · 角色] …片段…`；满 5 条短路返回；空结果返回「没有找到相关的历史对话。」）
+  - `AgentRunner.buildSystem` 末尾拼 `Memory.memorySection()`（会话中途新记的下个会话生效）
+  - `Session` 构造器注册 `Memory.registerTools`
+  - `PermissionManager`：TOOL_RISK 加 `remember: CONFIRM`（每一条都要点头）、`search_sessions: SAFE`；`renderCall` 加 remember 分支（动作：text，有 old 时附「原来那条（包含）：old」）
+  - `SubAgentTools.NEVER_FOR_SUB` 加 `remember`（记忆只能由主 Agent 提议）
+  - 对外可见性（供 nami-web）：核心类均 public，`LlmClient`/`ToolCallListener`/`AskHandler` 三接口就绪——本次无代码改动，核对确认
+  - 新增 `MemoryTest`（7 用例 1:1 移植 test_memory.py：add/replace/remove/超限不落盘、文件在工作区外、快照只在本会话后新会话可见、remember 需确认、无人值守任务不能写记忆、子 Agent 无 remember、search_sessions 命中与未命中）；其余测试从 l10 拷贝（58 个，共 9 个测试文件对标原版 9 个）
+- **影响**：根 `pom.xml` 模块列表、`docs/memory/PROJECT.md`（模块表/测试数/下一步改为收尾）
+- **验证**：`./mvnw verify` 全仓库 385 个测试全绿（l11 65 个）；REPL 真机链路：预置 MEMORY.md 快照进入 system prompt（假模型确认「有记忆快照」）、`remember` 被确认关卡拦下且文件未变（非交互自动拒绝）、`search_sessions` 在已保存会话中命中「记住我用 pnpm」
+- **Java 知识**：按 mtime 倒序流式短路检索（新增 #58，Files.list/substring clamp/Locale.ROOT）；复用 #22（.tmp 原子替换）、#32、#56
+
 ## 2026-12-13 · 迁移第 10 课 l10-planning：待办清单与代码强制只读的计划模式
 
 - **类型**：新增模块

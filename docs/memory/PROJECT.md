@@ -4,7 +4,7 @@
 
 > **架构与迁移蓝图位置（按需加载）**：完整的 Java 重写架构契约与 13 个模块逐课规格已落档至 [`.agents/skills/nami-migration/`](../../.agents/skills/nami-migration/SKILL.md)——**仅在执行课程迁移/新建模块任务时按需读取，普通问答与读代码严禁加载**。
 
-- 最后核对：2026-12-13，完成阶段 0（Maven 基建 + `common`）与第 1~10 课（`l01`~`l10-planning`，第 10 课完成计划模式）迁移
+- 最后核对：2026-12-13，完成阶段 0（Maven 基建 + `common`）与第 1~11 课（`l01`~`l11-memory`）**全部 11 课迁移完成**（第 11 课完成长期记忆，内核收官）
 - 远程仓库：`origin` 当前为 `https://github.com/askwuxue/NamiAgent-java.git`
 
 ## 1. 背景与架构概要
@@ -29,10 +29,11 @@
 | `l08-mcp` | `lessons/lesson-08` | 同 l07 双入口：终端 `AgentRunner`（默认）与 `TelegramBot` | 第 7 课全部沿用，新增纯标准库 stdio MCP 客户端：`McpServerConnection`（ProcessBuilder 拉子进程、stderr 丢弃、一行一条 JSON-RPC、ReentrantLock 保护、30s 读超时、initialize+listTools 分页+callTool、优雅关闭）；`McpManager`（读 `STATE_DIR/mcp.json`、工具注册为 `mcp__服务器__工具`、默认 CONFIRM 仅 `safe_tools` 点名 SAFE、坏服务器只打日志）；`DemoMcpServer`（now/word_count，可被真实拉起）；`Session` 构造时 `McpManager.attach`，两个 main 提前 `loadServers` | 46 |
 | `l09-subagents` | `lessons/lesson-09` | 同 l08 双入口：终端 `AgentRunner`（默认）与 `TelegramBot` | 第 8 课全部沿用，新增子 Agent：`Session` 支持工具白名单/自定义 system/depth；`RunContext`（ThreadLocal）在 `run` 入口绑定运行四要素供 `delegate` 读取；`SubAgentTools` 注册 `delegate`（explore 只读/worker 可写、共用父确认回调）与 `delegate_parallel`（≤3 个只读子 Agent，虚拟线程并行、按序汇总）；`NEVER_FOR_SUB` 黑名单防套娃（MAX_DEPTH=1）；子 Agent 步数上限 15、结论截 3000 字 | 52 |
 | `l10-planning` | `lessons/lesson-10` | 同 l09 双入口：终端 `AgentRunner`（支持 `/plan 任务`）与 `TelegramBot`（聊天里 `/plan`） | 第 9 课全部沿用，新增 `Planning`：`update_plan`（SAFE，校验步骤/状态/最多 1 个 in_progress，旧版计划在上下文中原地折叠成一句 `[plan] 这是旧版计划...`）；计划模式（`PermissionManager.mode` plan/normal）：plan 下非 SAFE 非 submit_plan 的工具在第 2 关直接硬拒绝（问都不问，"一直允许"也拦）；`submit_plan`（CONFIRM，renderCall 展示计划全文缩进）批准后切回 normal；子 Agent 继承父 mode 且 NEVER_FOR_SUB 加 submit_plan | 58 |
+| `l11-memory` | `lessons/lesson-11` | 同 l10 双入口：终端 `AgentRunner`（默认）与 `TelegramBot` | 第 10 课全部沿用，新增 `Memory`：`MEMORY.md`（`STATE_DIR` 下，工作区外）会话启动时整份快照拼入 system prompt（会话中途新记的下个会话生效）；`remember`（CONFIRM，renderCall 原文展示动作/新旧条目；add/replace/remove，old 必须恰好唯一命中 1 条；单条压单行，总量 2000 字上限；`.tmp` 原子替换写盘）；`search_sessions`（SAFE，按会话文件 mtime 倒序，空格分词 AND 大小写不敏感，截 `-80~+160` 片段，最多 5 条）；子 Agent NEVER_FOR_SUB 加 remember；核心类均 public、`LlmClient`/`ToolCallListener`/`AskHandler` 三接口就绪供 nami-web 组合 | 65 |
 
 ### 常用运行与验证命令
 
-- 全量编译与单测（零 API 费用）：`./mvnw verify`（当前共 320 个测试全绿）
+- 全量编译与单测（零 API 费用）：`./mvnw verify`（当前共 385 个测试全绿）
 - 运行第 1 课（需在环境变量或仓库根目录 `.env` 配置 `API_KEY`）：
   `./mvnw -pl l01-minimal-loop -am compile exec:java -Dexec.args="你的任务"`
 - 运行第 2 课（同样需要 `API_KEY`；出现 `你> ` 提示符后可多轮对话，输入 `exit` 或 `quit` 退出）：
@@ -51,6 +52,7 @@
 - 第 8 课 MCP 接入：在 `STATE_DIR/mcp.json` 写 `{"servers": {"名字": {"command": "...", "args": [...], "safe_tools": ["工具名"]}}}`，启动日志会打 `[MCP] 名字：已接入 N 个工具`；未配置则行为与第 7 课完全一致。MCP 工具默认每次都要确认，`safe_tools` 里点名的只读工具直接放行
 - 第 9 课子 Agent：模型可调 `delegate`（explore 只读 / worker 可写但每个危险操作照样过确认）与 `delegate_parallel`（最多 3 个只读并行）；子 Agent 有独立上下文，父只收最终结论
 - 第 10 课计划模式：终端/聊天输入 `/plan 任务` 进入只读调查模式，写操作被代码硬拦（用户说允许也不行），模型 `submit_plan` 提交计划需人工批准后才解锁；`update_plan` 随时记录分步进度
+- 第 11 课记忆：`STATE_DIR/MEMORY.md`（工作区外）整份进 system prompt；`remember` 每条都要用户确认；`search_sessions` 搜历史会话原文
 
 ## 3. 已知注意事项
 
@@ -67,4 +69,5 @@
 
 ## 4. 下一步
 
-- 迁移 **`[L11]` `l11-memory`**：确认式长期记忆与跨会话检索（按 `## [L11]` 锚点加载规格）。
+- **全部 11 课迁移已完成**（l01~l11，每课一个 commit），全仓库 385 个测试全绿。
+- 可选后续：**`nami-web`**（阶段 4，浏览器双栏实时可视化 + `--demo` 剧本模式，规格在 `LESSON_SPECS.md` 的 `## [WEB]` 锚点）——用户尚未批准，未开工。
