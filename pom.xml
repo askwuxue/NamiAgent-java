@@ -36,6 +36,7 @@
         <module>l05-skills</module>
         <module>l06-chat-apps</module>
         <module>l07-scheduler-heartbeat</module>
+        <module>l08-mcp</module>
     </modules>
 
     <dependencies>

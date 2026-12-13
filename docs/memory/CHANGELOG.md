@@ -1,3 +1,19 @@
+## 2026-12-13 · 迁移第 8 课 l08-mcp：纯标准库手写 stdio MCP 客户端
+
+- **类型**：新增模块
+- **提交**：feat: 迁移第 8 课 l08-mcp 纯标准库手写 stdio MCP 客户端
+- **变更**：
+  - 新增 `l08-mcp` 模块（`com.namiagent.lesson08`），根 `pom.xml` 登记；第 7 课全部类拷贝沿用
+  - 新增 `McpException`（对应 MCPError，非受检）与 `McpServerConnection`（对应 MCPServer）：`ProcessBuilder` 拉子进程（继承父环境再叠加 env、stderr `Redirect.DISCARD`）；JSON-RPC 一行一条（写后 flush）；`request` 持 `ReentrantLock` 分配自增 id 并循环读行直到 id 匹配（无 id 的通知跳过、error 抛 `code: message`）；`readLine` 用临时线程 + `join(30s)` 实现超时；`initialize`（协议 2025-11-25 + notifications/initialized）、`listTools`（nextCursor 分页循环）、`callTool`（文本拼接、非文本块占位、isError 加 `Error: ` 前缀、空结果 `(空结果)`）、`close`（关 stdin 等 3s 再 destroyForcibly）
+  - 新增 `McpManager`（对应模块级 load_servers/register_server/close_all）：配置在 `STATE_DIR/mcp.json`（工作区外）；工具注册为 `mcp__服务器__工具`、描述截断 1000 字前缀 `[MCP:服务器名]`；默认风险 CONFIRM，仅 `safe_tools` 点名登记 SAFE；单个服务器失败只打日志；`closeAll` 清空。与原版差异：Java 的 ToolRegistry 每会话一个，拆成「loadServers 发现并缓存 + attach 注册进会话」，Session 构造时 attach 兜底，两个 main 提前 loadServers（对应原版 main 的 mcp_client.load_servers()）
+  - 新增 `DemoMcpServer`（对应 demo_mcp_server.py）：纯标准库 MCP 服务器（now/word_count），通知不回、未知方法回 -32601、日志写 stderr
+  - `PermissionManager.TOOL_RISK` 由 `Map.of` 改为可变 `LinkedHashMap`（MCP 工具运行期动态登记 SAFE；差异记入）
+  - `McpTest` 6 用例 1:1 移植 test_mcp.py：真实子进程拉起（java.home + 保护域定位 classes/jar 拼 classpath）——握手与列表、工具调用与 isError 前缀、未知方法抛 McpException、经 ToolRegistry 统一执行器调用与 safe_tools 权限联动、坏配置容错、配置在工作区外
+  - 其余测试从 l07 拷贝（含 40 个）
+- **影响**：根 `pom.xml` 模块列表、`docs/memory/PROJECT.md` 模块表/命令/注意事项
+- **验证**：`./mvnw verify` 全仓库 210 个测试全绿（l08 46 个，其中 6 个为真实 stdio 子进程端到端）；REPL 真机链路：`STATE_DIR/mcp.json` 配置 DemoMcpServer（now 进 safe_tools）+ 本地假模型，启动打 `[MCP] demo：已接入 2 个工具`，模型调 `mcp__demo__now` 拿到真实子进程返回的时间戳（SAFE 免确认）
+- **Java 知识**：长驻子进程双向字符流管道与 ReentrantLock（新增 #55）；复用 #2、#19、#20、#26、#32、#33、#51
+
 ## 2026-12-13 · 迁移第 7 课 l07-scheduler-heartbeat：定时任务、心跳与无人值守预授权
 
 - **类型**：新增模块

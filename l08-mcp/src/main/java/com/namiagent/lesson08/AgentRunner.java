@@ -1,0 +1,169 @@
+package com.namiagent.lesson08;
+
+import com.namiagent.common.ChatMessage;
+import com.namiagent.common.ChatRequest;
+import com.namiagent.common.ChatResponse;
+import com.namiagent.common.Env;
+import com.namiagent.common.Json;
+import com.namiagent.common.LlmClient;
+import com.namiagent.common.OpenAiCompatibleClient;
+import com.namiagent.common.ToolCall;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Consumer;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * NamiAgent 第 6 课起：Agent 核心与输入输出分离（对应 lessons/lesson-08/agent.py 的 run / handle_call / main）。
+ *
+ * <p>核心只有两个东西：{@link Session}（会话状态）和这里的 {@link #run}（无状态的执行循环）。
+ * 终端 REPL 的 main 和 Telegram 机器人（TelegramBot）共用同一个 run——
+ * 对话从哪个渠道来、答复发回哪个渠道，run 本身完全不关心。
+ *
+ * <p>运行终端入口：
+ * <pre>  ./mvnw -pl l08-mcp -am compile exec:java</pre>
+ * 运行 Telegram 入口（需 TG_BOT_TOKEN 与 TG_ALLOWED_USERS）：
+ * <pre>  ./mvnw -pl l08-mcp -am compile exec:java -Dexec.mainClass=com.namiagent.lesson08.TelegramBot</pre>
+ */
+public final class AgentRunner {
+
+    public static final String MODEL = Env.getOrDefault("MODEL", OpenAiCompatibleClient.DEFAULT_MODEL);
+    public static final int MAX_STEPS = 20;
+    public static final int SOFT_LIMIT = 16000;
+    public static final int HARD_LIMIT = 24000;
+
+    public static final String BASE_SYSTEM =
+            "你是一个能使用工具的助手，在用户的工作区内完成任务。必要时调用工具，完成后用简洁的语言汇报结果。";
+
+    private AgentRunner() {
+    }
+
+    /**
+     * 可选的工具调用观察钩子：每次工具调用前后各回调一次。
+     * 预留给 nami-web 做 tool_start / tool_result 事件推送（无侵入，不传就是没有开销）。
+     */
+    public interface ToolCallListener {
+
+        default void onToolStart(ToolCall call) {
+        }
+
+        default void onToolResult(ToolCall call, String result) {
+        }
+    }
+
+    /** system prompt = 基础说明 + AGENTS.md 项目说明 + 技能摘要目录。 */
+    public static String buildSystem(SkillsManager skills) throws IOException {
+        return BASE_SYSTEM + skills.projectNotes() + skills.skillsSection();
+    }
+
+    public static String run(Session session, String userInput, LlmClient client) {
+        return run(session, userInput, client, MODEL, System.out::println, null);
+    }
+
+    public static String run(Session session, String userInput, LlmClient client,
+                             String model, Consumer<String> log, ToolCallListener listener) {
+        List<ChatMessage> messages = session.messages();
+        messages.add(ChatMessage.user(userInput));
+        List<ObjectNode> schemas = session.registry().getSchemas();
+        Consumer<String> safeLog = log != null ? log : s -> {
+        };
+
+        for (int step = 0; step < MAX_STEPS; step++) {
+            // 用上一次调用的真实 token 数，决定这一轮要不要处理
+            if (session.promptTokens() > HARD_LIMIT) {
+                List<ChatMessage> compacted = Context.compact(client, model, messages);
+                // 对应原版 messages[:] = compact(...)；没有可压缩内容时 compact 原样返回
+                // 同一个列表对象，此时不能 clear（会把它自己也清空），直接跳过原地替换
+                if (compacted != messages) {
+                    messages.clear();
+                    messages.addAll(compacted);
+                }
+            } else if (session.promptTokens() > SOFT_LIMIT) {
+                Context.clearOldToolResults(messages);
+            }
+
+            ChatResponse resp = client.create(ChatRequest.of(model, messages, schemas));
+            session.setPromptTokens(resp.promptTokens());
+            ChatMessage msg = resp.message();
+            messages.add(msg);
+
+            // 没有工具调用，说明模型给出了最终回答
+            if (!msg.hasToolCalls()) {
+                return msg.content() != null ? msg.content() : "";
+            }
+
+            // 模型可能一轮里请求多个工具，每个都必须回应：先过权限检查，通过了才执行
+            for (ToolCall call : msg.toolCalls()) {
+                String rawArgs = call.arguments();
+                String preview = rawArgs.length() > 80 ? rawArgs.substring(0, 80) : rawArgs;
+                safeLog.accept("🔧 " + call.name() + "(" + preview + ")");
+                if (listener != null) {
+                    listener.onToolStart(call);
+                }
+                String result = handleCall(call, session.perms(), session.registry());
+                if (listener != null) {
+                    listener.onToolResult(call, result);
+                }
+                messages.add(ChatMessage.tool(call.id(), Context.truncateToolResult(result)));
+            }
+        }
+
+        return "（达到最大步数，已停止）";
+    }
+
+    /** 解析参数 → 权限检查 → 执行。永远返回字符串。 */
+    public static String handleCall(ToolCall call, PermissionManager perms, ToolRegistry registry) {
+        String name = call.name();
+        ObjectNode args;
+        try {
+            args = Json.parseObject(call.arguments());
+        } catch (Exception e) {
+            return "Error: 参数不是合法的 JSON";
+        }
+
+        Decision decision = perms.check(name, args);
+        if (!decision.allowed()) {
+            return "[权限拒绝] " + decision.reason();   // 拒绝也要回传，让模型换条路
+        }
+        return registry.execute(name, args);
+    }
+
+    /** 终端 REPL 入口：与 TelegramBot 共用同一个 run 与 Session。 */
+    public static void main(String[] args) throws IOException {
+        LlmClient client = OpenAiCompatibleClient.fromEnv();
+        McpManager.loadServers();   // 第 8 课：先接入 MCP 工具，再建会话（Session 构造时也会懒加载兑底）
+
+        java.nio.file.Path workspace = PermissionManager.workspaceFromEnv();
+        // REPL 和权限确认必须共用同一个读取器（两边各自缓冲会吞掉对方的输入行）；也不要 close 它
+        BufferedReader stdin = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+        PermissionManager.AskHandler terminalAsk =
+                (name, toolArgs) -> PermissionManager.askTerminal(stdin, System.out, name, toolArgs);
+
+        Session session = new Session("default", workspace, Context.sessionDirFromEnv(), terminalAsk, true);
+        PrintStream out = System.out;
+        while (true) {
+            out.print("你> ");
+            out.flush();
+            String line = stdin.readLine();
+            if (line == null) {
+                out.println();
+                break;
+            }
+            String q = line.strip();
+            if (q.isEmpty()) {
+                continue;
+            }
+            if (q.equals("exit") || q.equals("quit")) {
+                break;
+            }
+            String answer = run(session, q, client);
+            out.println("\n" + answer + "\n");
+            session.save();
+        }
+    }
+}

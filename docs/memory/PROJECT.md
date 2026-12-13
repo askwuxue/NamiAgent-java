@@ -4,7 +4,7 @@
 
 > **架构与迁移蓝图位置（按需加载）**：完整的 Java 重写架构契约与 13 个模块逐课规格已落档至 [`.agents/skills/nami-migration/`](../../.agents/skills/nami-migration/SKILL.md)——**仅在执行课程迁移/新建模块任务时按需读取，普通问答与读代码严禁加载**。
 
-- 最后核对：2026-12-13，完成阶段 0（Maven 基建 + `common`）与第 1~7 课（`l01`~`l07-scheduler-heartbeat`，第 7 课完成定时任务与心跳）迁移
+- 最后核对：2026-12-13，完成阶段 0（Maven 基建 + `common`）与第 1~8 课（`l01`~`l08-mcp`，第 8 课完成 MCP 客户端）迁移
 - 远程仓库：`origin` 当前为 `https://github.com/askwuxue/NamiAgent-java.git`
 
 ## 1. 背景与架构概要
@@ -26,10 +26,11 @@
 | `l05-skills` | `lessons/lesson-05` | 命令行 REPL：`com.namiagent.lesson05.Agent` | 第 4 课全部沿用，新增技能机制：`SkillsManager` 扫描 `workspace/skills/*/SKILL.md`（手写 frontmatter 解析，缺 description 跳过），AGENTS.md 前 3000 字与技能摘要目录每次启动拼进 system prompt（`buildSystem`，摘要渐进披露）；`load_skill` 工具按需读正文（前缀 `[skill]`，同目录辅助文件有提示）；第 2 层清理跳过 `[skill]` 开头的工具结果；`write_file` 禁改 `workspace/skills/`（技能只读） | 33 |
 | `l06-chat-apps` | `lessons/lesson-06` | 两个入口：终端 `com.namiagent.lesson06.AgentRunner`（默认）；Telegram `com.namiagent.lesson06.TelegramBot`（`-Dexec.mainClass` 切换，需 `TG_BOT_TOKEN`） | 核心重构：`Session`（messages+权限+工具表+promptTokens+persist）与无状态 `AgentRunner.run` 分离，预留 `ToolCallListener` 钩子（nami-web 用）；`ChatChannel` 接口 + `TelegramChannel`（getUpdates 长轮询+offset、sendMessage 4000 字分段、pending 积压）；`TelegramBot`：`TG_ALLOWED_USERS` 白名单（未配置拒绝启动）、`/reset`、聊天内限时 120s 确认（穿插消息进积压不丢）、异常回滚 messages 快照防半截 tool_calls | 35 |
 | `l07-scheduler-heartbeat` | `lessons/lesson-07` | 同 l06 双入口：终端 `AgentRunner`（默认）与 `TelegramBot` | 第 6 课全部沿用，新增 `Scheduler`：时间规则 `every 30m` / `every 2h` / `daily 09:00`（最小间隔 5 分钟）；任务存 `STATE_DIR/tasks.json`（先写 .tmp 再原子替换，上限 20 个）；`markStarted` 从现在算下一次（停机不补跑）；无人值守只允许预授权 `fetch_url`/`write_file`（`run_shell` 严禁）；`runDueTasks` 在轮询间隙执行到期任务，心跳任务回 `HEARTBEAT_OK` 时静默；`Session` 注册 `schedule_task`/`list_tasks`/`cancel_task`；`TelegramBot` 加 `/tasks` 命令并把轮询缩到 10s | 40 |
+| `l08-mcp` | `lessons/lesson-08` | 同 l07 双入口：终端 `AgentRunner`（默认）与 `TelegramBot` | 第 7 课全部沿用，新增纯标准库 stdio MCP 客户端：`McpServerConnection`（ProcessBuilder 拉子进程、stderr 丢弃、一行一条 JSON-RPC、ReentrantLock 保护、30s 读超时、initialize+listTools 分页+callTool、优雅关闭）；`McpManager`（读 `STATE_DIR/mcp.json`、工具注册为 `mcp__服务器__工具`、默认 CONFIRM 仅 `safe_tools` 点名 SAFE、坏服务器只打日志）；`DemoMcpServer`（now/word_count，可被真实拉起）；`Session` 构造时 `McpManager.attach`，两个 main 提前 `loadServers` | 46 |
 
 ### 常用运行与验证命令
 
-- 全量编译与单测（零 API 费用）：`./mvnw verify`（当前共 164 个测试全绿）
+- 全量编译与单测（零 API 费用）：`./mvnw verify`（当前共 210 个测试全绿）
 - 运行第 1 课（需在环境变量或仓库根目录 `.env` 配置 `API_KEY`）：
   `./mvnw -pl l01-minimal-loop -am compile exec:java -Dexec.args="你的任务"`
 - 运行第 2 课（同样需要 `API_KEY`；出现 `你> ` 提示符后可多轮对话，输入 `exit` 或 `quit` 退出）：
@@ -45,6 +46,7 @@
 - 运行第 6 课 Telegram 机器人（另需 `TG_BOT_TOKEN` 与 `TG_ALLOWED_USERS`（逗号分隔用户 ID，不配置直接拒绝启动））：
   `./mvnw -pl l06-chat-apps -am compile exec:java -Dexec.mainClass=com.namiagent.lesson06.TelegramBot`
 - 第 7 课入口与第 6 课完全相同，把 `-pl` 换成 `l07-scheduler-heartbeat`、`-Dexec.mainClass` 换成 `com.namiagent.lesson07.TelegramBot` 即可；定时任务经聊天里的 `schedule_task` 工具创建，`/tasks` 查看，任务文件在 `STATE_DIR/tasks.json`
+- 第 8 课 MCP 接入：在 `STATE_DIR/mcp.json` 写 `{"servers": {"名字": {"command": "...", "args": [...], "safe_tools": ["工具名"]}}}`，启动日志会打 `[MCP] 名字：已接入 N 个工具`；未配置则行为与第 7 课完全一致。MCP 工具默认每次都要确认，`safe_tools` 里点名的只读工具直接放行
 
 ## 3. 已知注意事项
 
@@ -61,4 +63,4 @@
 
 ## 4. 下一步
 
-- 迁移 **`[L08]` `l08-mcp`**：纯标准库手写 stdio MCP 客户端（禁引 SDK，按 `## [L08]` 锚点加载规格）。
+- 迁移 **`[L09]` `l09-subagents`**：独立上下文子 Agent 与虚拟线程并行派发（按 `## [L09]` 锚点加载规格）。
