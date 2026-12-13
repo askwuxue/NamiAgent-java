@@ -4,6 +4,21 @@
 
 「Java 知识」一行里的 `#n` 指向跨项目共享记忆 `/Users/wuxue/project/dev-memory/USER.md`（详解在同目录的 `JAVA_DETAILS.md`）的 Java 知识台账。
 
+## 2026-12-13 · 迁移第 2 课 l02-tools：工具注册表与统一执行器
+
+- **类型**：新增模块
+- **提交**：feat: 迁移第 2 课 l02-tools 工具注册表与统一执行器
+- **变更**：
+  - 新增 `l02-tools` 模块（`com.namiagent.lesson02`），在根 `pom.xml` 登记并开启 `exec-maven-plugin`
+  - `ToolRegistry`：`LinkedHashMap` 保序保存工具 Schema 与处理函数；统一执行器 `execute` 永不抛异常（异常转 `Error: 类名: 信息`），输出超 8000 字符截断并注明原始长度
+  - `BuiltinTools.registerAll(registry, workspace)` 显式注册 5 个工具：`list_dir`、`read_file`、`write_file`、`run_shell`（30 秒超时并强杀整个进程树）、`fetch_url`（JDK `HttpClient`，15 秒超时，`User-Agent: nami-agent`）
+  - `Agent`：主循环不再认识任何具体工具，升级为多轮对话 REPL（`你> ` 提示符，`exit` / `quit` 退出，各轮共用同一份 `messages`）
+  - 新增 `ToolsAgentTest`（5 个用例）：验证注册顺序 / 未知工具报错 / 异常转文本 / 超长截断、5 个内置工具基本行为、shell 超时转文本、`fetch_url` 的 User-Agent 与 404 处理、坏 JSON 与缺失文件自愈及 REPL 多轮共享历史
+  - 与原版的三处边界差异：REPL 空行直接跳过（原版会把空字符串发给模型）；输入结束（Ctrl-D）时正常退出（原版会抛 `EOFError` 崩溃）；`fetch_url` 只接受 `http` / `https`（JDK `HttpClient` 本身只支持这两种协议，提前校验是为了报错明确；原版用的 `urllib` 对 `file:` 地址会直接读本地文件，与工具描述不符）
+- **影响**：根 `pom.xml` 模块列表、`docs/memory/PROJECT.md` 已建成模块表、运行命令与注意事项
+- **验证**：`./mvnw verify` 全仓库 11 个测试全绿；本机未配 `API_KEY`，改用本地假模型接口实跑 `./mvnw -pl l02-tools -am compile exec:java`：两轮对话、工具调用、`reasoning_content` 回传、`exit` 正常退出均符合预期，从其它目录用 `-f` 启动时工作目录随启动目录变化
+- **Java 知识**：类加载时机与「显式注册 vs 装饰器导入副作用」（共享台账新增 #42）、Stream API 基础（新增 #43）、可变参数 `String...`（新增 #44）；复用 #3、#16、#18、#22、#26、#39、#40、#41
+
 ## 2026-12-13 · 迁移第 1 课 l01-minimal-loop：最小 Agent 循环
 
 - **类型**：新增模块

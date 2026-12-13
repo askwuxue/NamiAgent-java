@@ -30,6 +30,7 @@
     <modules>
         <module>common</module>
         <module>l01-minimal-loop</module>
+        <module>l02-tools</module>
     </modules>
 
     <dependencies>
