@@ -1,3 +1,18 @@
+## 2026-12-13 · 迁移第 6 课 l06-chat-apps：内核与 I/O 解耦 + Telegram 常驻渠道
+
+- **类型**：新增模块（含核心重构）
+- **提交**：feat: 迁移第 6 课 l06-chat-apps 内核与 I/O 解耦及 Telegram 常驻渠道
+- **变更**：
+  - 新增 `l06-chat-apps` 模块（`com.namiagent.lesson06`），在根 `pom.xml` 登记；`Context` / `PermissionManager` / `ToolRegistry` / `BuiltinTools` / `SkillsManager` 从第 5 课拷贝沿用（原版两课间这些文件逐字相同）
+  - **核心重构**：抽出 `Session`（name / messages / PermissionManager / 工具表 / promptTokens / persist / save()，构造时装载落盘会话并现拼 system）与无状态 `AgentRunner.run`（终端与 Telegram 共用，`log` 与 `ToolCallListener` 钩子可注入，预留 nami-web 无侵入扩展口）；终端 REPL 入口移到 `AgentRunner.main`
+  - 新增 `ChatChannel` 接口（`Incoming(chatId, userId, text)`、fetch / poll / send / buffer）与 `TelegramChannel`（JDK `HttpClient` POST JSON 调 `getUpdates` 长轮询 + `offset` 已读确认 + `sendMessage` 超 4000 字分段 + `ArrayDeque` pending 积压，API 错误抛带状态码的 `IOException`）
+  - 新增 `TelegramBot`：`TG_ALLOWED_USERS` 白名单（解析逗号分隔 ID，未配置 `main` 直接 stderr 提示并 exit 1）；`/reset` 删内存会话与 `tg-<chatId>.json`；`makeChatAsk` 聊天内限时确认（渲染真实命令/内容、y/n/a、穿插消息进 buffer 不丢、超时视为拒绝，渠道异常包装成运行时异常向上冒泡）；`handleMessage` 异常时 `List.copyOf` 快照整轮回滚（防半截 tool_calls 存盘导致 API 400）；`runForever` 轮询出错 5 秒重试
+  - 新增 `AgentRunnerTest`（4 用例：test_bot.py 的 run_loop_pairs 1:1 移植 + 会话持久化/软限/硬限适配新架构）与 `TelegramBotTest`（4 用例：聊天确认带原因与积压、超时、白名单与回滚 1:1 移植 + /reset 规格）；`ContextTest` / `PermissionManagerTest` / `SkillsTest` 从 l05 拷贝
+  - 与原版的差异：`Session` 构造需显式传 workspace / sessionDir / ask（Python 用模块级 env 全局与 ask=None 默认终端确认，Java 显式注入便于测试）；渠道 IO 异常在确认回调里包装为运行时异常冒泡（Python 直接传播）；Telegram `from.id` 缺失按 0 处理（Python 会 KeyError）；其余行为对齐
+- **影响**：根 `pom.xml` 模块列表、`docs/memory/PROJECT.md` 已建成模块表、运行命令与注意事项
+- **验证**：`./mvnw verify` 全仓库 124 个测试全绿（l06 新增 35 个）；本地假模型实跑 `AgentRunner` 终端入口两遍：工具调用、会话跨进程续接（第二次 6 条消息）均正常（Telegram 入口无法真机验证（无 token），行为由 FakeChannel 单测覆盖）
+- **Java 知识**：`ArrayDeque` 双端队列与 HTTP 长轮询（共享台账新增 #52）；复用 #3、#14、#16、#25、#27、#39、#42、#43、#45、#48、#49、#51
+
 # 变更记录
 
 每次较大更改一条，最新的在最上面。什么算较大更改、条目怎么写，见仓库根目录的 [AGENTS.md](../../AGENTS.md)。
