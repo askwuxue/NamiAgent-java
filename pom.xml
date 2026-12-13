@@ -31,6 +31,7 @@
         <module>common</module>
         <module>l01-minimal-loop</module>
         <module>l02-tools</module>
+        <module>l03-permissions</module>
     </modules>
 
     <dependencies>

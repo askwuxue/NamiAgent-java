@@ -4,6 +4,22 @@
 
 「Java 知识」一行里的 `#n` 指向跨项目共享记忆 `/Users/wuxue/project/dev-memory/USER.md`（详解在同目录的 `JAVA_DETAILS.md`）的 Java 知识台账。
 
+## 2026-12-13 · 迁移第 3 课 l03-permissions：三关权限与安全边界
+
+- **类型**：新增模块
+- **提交**：feat: 迁移第 3 课 l03-permissions 三关权限与安全边界
+- **变更**：
+  - 新增 `l03-permissions` 模块（`com.namiagent.lesson03`），在根 `pom.xml` 登记并开启 `exec-maven-plugin`；`ToolRegistry` 从第 2 课原样沿用
+  - 新增 `PermissionManager`（及 `Risk` 枚举、`Decision` record）：第 1 关硬规则（路径越界、7 条危险命令正则）、第 2 关风险分级（未登记默认 `CONFIRM`）与"本次会话一直允许"记忆（仅 `write_file`）、第 3 关人工确认（`renderCall` 展示真实命令或文件内容预览，拒绝可附原因）；`AskHandler` / `AskReply` 按架构契约定义并经构造器注入
+  - 新增 `resolveInWorkspace`：展开 `~`，从左到右逐段跟随符号链接再拼接，识别 `../` 穿越、指向外部的软链接、软链接后的 `..` 与悬空软链接；工作区解析为真实路径
+  - `BuiltinTools` 加固：文件工具先过 `resolveInWorkspace`（双保险），`write_file` 返回相对工作区的路径，`run_shell` 固定在工作区执行、超时返回 `[超时]` 提示文本；工具描述文案对齐原版
+  - `Agent`：新增 `handleCall`（解析参数 → 权限检查 → 执行，拒绝时回传 `[权限拒绝] …`），每个工具调用前先打印 `🔧`，权限管理器整个会话共用
+  - 新增 `PermissionManagerTest`（15 个用例，其中 6 个 1:1 移植原版 `tests/test_permissions.py`）与 `PermissionsAgentTest`（2 个用例）
+  - 与原版的差异（均为 Java 平台固有或健壮性处理）：非交互判定用 `System.console() == null`（原版 `sys.stdin.isatty()`）；确认提示遇到输入结束按拒绝处理（原版抛 `EOFError`）；`path` / `command` 参数不是字符串时跳过硬规则检查、交给工具层报参数类型错误（原版抛 `TypeError` 崩溃）；悬空软链接、链接成环按越界处理（原版抛异常）；其它工具的确认界面显示参数 JSON（原版显示 Python 字典）；`~用户名` 写法不展开
+- **影响**：根 `pom.xml` 模块列表、`docs/memory/PROJECT.md` 已建成模块表、运行命令与注意事项
+- **验证**：`./mvnw verify` 全仓库 28 个测试全绿；原版 46 条用户可见文案与 7 条正则经脚本逐字核对一致，并用原版 `re` 复核 17 条样例命令；本机未配 `API_KEY`，用本地假模型接口实跑 `./mvnw -pl l03-permissions -am compile exec:java`：管道输入时只读工具直通、需确认的工具自动拒绝；伪终端下（`expect` 驱动）确认界面、`y` / `n`+原因 / `a` 会话记忆、`run_shell` 每次必问均符合预期，`NAMI_WORKSPACE` 生效
+- **Java 知识**：`java.nio.file.Path` 安全路径解析（共享台账新增 #45）、预编译正则 `Pattern` / `Matcher`（新增 #46）、JUnit 5 + AssertJ 单元测试（待讲清单转正为 #47）；复用 #1、#15、#16、#18、#22、#25、#26、#39、#40、#41、#43、#44
+
 ## 2026-12-13 · 迁移第 2 课 l02-tools：工具注册表与统一执行器
 
 - **类型**：新增模块
