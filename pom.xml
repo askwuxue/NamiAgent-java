@@ -33,6 +33,7 @@
         <module>l02-tools</module>
         <module>l03-permissions</module>
         <module>l04-context</module>
+        <module>l05-skills</module>
     </modules>
 
     <dependencies>

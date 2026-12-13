@@ -4,6 +4,21 @@
 
 「Java 知识」一行里的 `#n` 指向跨项目共享记忆 `/Users/wuxue/project/dev-memory/USER.md`（详解在同目录的 `JAVA_DETAILS.md`）的 Java 知识台账。
 
+## 2026-12-13 · 迁移第 5 课 l05-skills：项目说明常驻与 Skills 按需加载
+
+- **类型**：新增模块
+- **提交**：feat: 迁移第 5 课 l05-skills 项目说明常驻与 Skills 按需加载
+- **变更**：
+  - 新增 `l05-skills` 模块（`com.namiagent.lesson05`），在根 `pom.xml` 登记；`Context` / `PermissionManager` / 工具层从第 4 课拷贝沿用（原版两课间 tools.py 逐字相同）
+  - 新增 `SkillsManager`（对应原版 `skills.py`）：`parseSkill` 手写 frontmatter 解析（两行 `---` 之间的 `key: value`，无闭合或无开头都当无 frontmatter，partition 只认第一个冒号）；`discover` 扫 `workspace/skills/*/SKILL.md`（缺 description 打印提示并跳过，name 缺省用目录名）；`skillsSection` 只拼 `- 名字：描述` 摘要目录；`projectNotes` 拼工作区 AGENTS.md 前 3000 字；`loadSkill` 返回 `[skill] 名字\n正文`，同目录辅助脚本/参考文件附提示；`registerTool` 显式注册 `load_skill`（对应原版 import 副作用）
+  - `Agent`：`SYSTEM` → `BASE_SYSTEM`，新增 `buildSystem = BASE_SYSTEM + projectNotes + skillsSection`；REPL 启动时 `messages.set(0, system(buildSystem))` 每次用最新技能列表；去掉 `prompt_tokens` 打印（对齐原版）
+  - `Context`：新增 `KEEP_PREFIXES = ["[skill]"]`，第 2 层清理跳过以此开头的工具结果
+  - `PermissionManager`：`TOOL_RISK` 加 `load_skill: SAFE`；硬规则新增 `write_file` 禁改 `workspace/skills/`（“技能目录是只读的，Agent 不能修改自己的技能。”）
+  - 新增 `SkillsTest`（5 用例 1:1 移植原版 `test_skills.py`）；`ContextTest` / `PermissionManagerTest` 从 l04 拷贝；`ContextAgentTest` 适配新 `runRepl` 签名（+`SkillsManager`）与 `BASE_SYSTEM` 断言
+- **影响**：根 `pom.xml` 模块列表、`docs/memory/PROJECT.md` 已建成模块表、运行命令与注意事项
+- **验证**：`./mvnw verify` 全仓库 89 个测试全绿（l05 新增 33 个）；本地假模型实跑：模型实际收到的 system 同时含「可用技能」目录与 AGENTS.md 项目说明，`load_skill` 返回 `[skill]` 正文并提示同目录辅助文件，会话落盘后 system 与技能内容均在
+- **Java 知识**：Stream 进阶与 `Files.list` 目录遍历（共享台账新增 #51，并给 #47 补了 @TempDir 注入时机坑）；复用 #2、#22、#25、#31、#42、#43、#45、#47、#48、#49、#50
+
 ## 2026-12-13 · 迁移第 4 课 l04-context：上下文三层治理与会话持久化
 
 - **类型**：新增模块
