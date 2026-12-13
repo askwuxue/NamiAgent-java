@@ -1,3 +1,19 @@
+## 2026-12-13 · 迁移第 9 课 l09-subagents：独立上下文子 Agent 与虚拟线程并行派发
+
+- **类型**：新增模块
+- **提交**：feat: 迁移第 9 课 l09-subagents 独立上下文子 Agent 与虚拟线程并行派发
+- **变更**：
+  - 新增 `l09-subagents` 模块（`com.namiagent.lesson09`），根 `pom.xml` 登记；第 8 课全部类拷贝沿用
+  - `Session` 扩展（对应原版 Session 新参数）：`allowedTools` 工具白名单（null=全部）、自定义 `system`、`depth` 层级；新增 `schemas()`（按白名单过滤发给模型的 schema）、`allowedTools()`/`depth()`/`sessionDir()` 访问器；旧 5 参构造器委托新 8 参构造器
+  - 新增 `RunContext`（对应 contextvars.ContextVar CURRENT）：ThreadLocal 持 `(session, client, model, log)`，`AgentRunner.run` 入口绑定、finally 恢复外层绑定；子 Agent 在各自线程绑定自己的，互不串线
+  - `AgentRunner`：`run` 新增 `maxSteps` 重载（子 Agent 用 SUB_MAX_STEPS=15）；循环改用 `session.schemas()` 与 `handleCall(..., session.allowedTools())`；`handleCall` 新增 allowed 校验——模型点名请求没发给它的工具时回 `Error: 当前不能使用工具 X`
+  - 新增 `SubAgentTools`（对应 subagent.py）：`NEVER_FOR_SUB` 黑名单（delegate/delegate_parallel/schedule_task/cancel_task/list_tasks）、`MAX_DEPTH=1`、`SUB_MAX_STEPS=15`、`MAX_PARALLEL=3`、`RESULT_LIMIT=3000`；`toolset`（explore 只留 Risk.SAFE，worker 去黑名单）；`delegate`/`delegateParallel` 公开直调（错误回 `Error: ...` 文本）；`spawn` 建子 Session（persist=false、共用父 ask、日志加 `  [子Agent] ` 前缀、结论截断）；并行用 `Executors.newVirtualThreadPerTaskExecutor()` + `Future.get()` 按提交顺序汇总
+  - `PermissionManager`：TOOL_RISK 加 `delegate`/`delegate_parallel` SAFE；新增 `ask()` 访问器（子 Agent 共用父确认回调）
+  - 新增 `SubAgentTest`（6 用例 1:1 移植 test_subagent.py：explore 只读清单、delegate 只交回结论且子请求只有 system+任务两条、子越权工具被拒且文件未写、深度防套娃、3 路虚拟线程并行汇聚（多线程断言）、超 3 个拒绝）；其余测试从 l08 拷贝（46 个）
+- **影响**：根 `pom.xml` 模块列表、`docs/memory/PROJECT.md` 模块表/测试数/注意事项
+- **验证**：`./mvnw verify` 全仓库 262 个测试全绿（l09 52 个）；REPL 真机链路：假模型让主 Agent 调 `delegate`，子 Agent 在独立上下文里真实 `list_dir` 读出 a.txt/b.txt 并交回结论，主 Agent 汇总（日志可见 `  [子Agent] 🔧 list_dir` 前缀）
+- **Java 知识**：ThreadLocal 隐式上下文（新增 #56）、虚拟线程 per-task 执行器（新增 #57）；复用 #12、#32、#33、#48、#55
+
 ## 2026-12-13 · 迁移第 8 课 l08-mcp：纯标准库手写 stdio MCP 客户端
 
 - **类型**：新增模块
