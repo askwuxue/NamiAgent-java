@@ -4,7 +4,7 @@
 
 > **架构与迁移蓝图位置（按需加载）**：完整的 Java 重写架构契约与 13 个模块逐课规格已落档至 [`.agents/skills/nami-migration/`](../../.agents/skills/nami-migration/SKILL.md)——**仅在执行课程迁移/新建模块任务时按需读取，普通问答与读代码严禁加载**。
 
-- 最后核对：2026-12-13，完成阶段 0（Maven 基建 + `common`）与第 1~3 课（`l01-minimal-loop`、`l02-tools`、`l03-permissions`）迁移
+- 最后核对：2026-12-13，完成阶段 0（Maven 基建 + `common`）与第 1~4 课（`l01-minimal-loop`、`l02-tools`、`l03-permissions`、`l04-context`）迁移
 - 远程仓库：`origin` 当前为 `https://github.com/askwuxue/NamiAgent-java.git`
 
 ## 1. 背景与架构概要
@@ -22,16 +22,19 @@
 | `l01-minimal-loop` | `lessons/lesson-01` | 命令行：`com.namiagent.lesson01.MinimalAgent` | 单文件最小 Agent 循环（`MAX_STEPS=20`）：`read_file`、`write_file`、`run_shell`（执行前终端 `y/n` 确认、60s 超时、临时文件重定向防管道死锁、保留末尾 4000 字）+ 工具报错转文本回传自愈 | 2 |
 | `l02-tools` | `lessons/lesson-02` | 命令行 REPL：`com.namiagent.lesson02.Agent` | `ToolRegistry` 工具注册表（`LinkedHashMap` 保序、统一执行器永不抛异常、输出超 8000 字符截断）+ `BuiltinTools.registerAll` 显式注册 5 个工具（新增 `list_dir`、`fetch_url`；`run_shell` 30s 超时并强杀整个进程树）+ 多轮对话 REPL（各轮共用同一份 `messages`） | 5 |
 | `l03-permissions` | `lessons/lesson-03` | 命令行 REPL：`com.namiagent.lesson03.Agent` | 在第 2 课基础上加三关权限（`ToolRegistry` 原样沿用）：工作区锁定（`NAMI_WORKSPACE`，默认启动目录；`resolveInWorkspace` 逐段跟随符号链接，识别 `../` 穿越、外部软链接、软链接后的 `..`）+ `PermissionManager`（硬规则 → 风险分级与"本次会话一直允许"记忆 → 人工确认，`AskHandler` 可注入）+ 工具层双保险；`run_shell` 超时返回 `[超时]` 提示文本 | 17 |
+| `l04-context` | `lessons/lesson-04` | 命令行 REPL：`com.namiagent.lesson04.Agent` | 第 3 课的权限/工具全部沿用，新增上下文三层治理与会话持久化：第 1 层 `truncateToolResult`（工具结果超 4000 字符保留头尾各 2000 + 中间省略说明）；第 2 层 `clearOldToolResults`（上轮真实 `prompt_tokens > 16000` 时把更早的 `tool` 消息 `content` 换成占位符，只改内容绝不删消息）；第 3 层 `compact`（`> 24000` 时仅在 user 消息边界切分旧对话、不带 `tools` 调模型生成摘要后重组为 `[system, 摘要 user, assistant 确认, ...最近两轮]`）；每步打印 `   [prompt_tokens=N]`；会话存 `NAMI_STATE_DIR`（默认 `~/.nami-agent`）下 `sessions/default.json`，启动时装载、每轮结束自动保存 | 28 |
 
 ### 常用运行与验证命令
 
-- 全量编译与单测（零 API 费用）：`./mvnw verify`（当前共 28 个测试全绿）
+- 全量编译与单测（零 API 费用）：`./mvnw verify`（当前共 56 个测试全绿）
 - 运行第 1 课（需在环境变量或仓库根目录 `.env` 配置 `API_KEY`）：
   `./mvnw -pl l01-minimal-loop -am compile exec:java -Dexec.args="你的任务"`
 - 运行第 2 课（同样需要 `API_KEY`；出现 `你> ` 提示符后可多轮对话，输入 `exit` 或 `quit` 退出）：
   `./mvnw -pl l02-tools -am compile exec:java`
 - 运行第 3 课（同样需要 `API_KEY`；工作区默认是启动目录，可用环境变量 `NAMI_WORKSPACE` 指定；需确认的操作会打印提示并等待输入 `y` / `n`，`write_file` 还可以答 `a`）：
   `./mvnw -pl l03-permissions -am compile exec:java`
+- 运行第 4 课（同样需要 `API_KEY`；`NAMI_WORKSPACE` / `NAMI_STATE_DIR` 同上；会话会持久化到 `NAMI_STATE_DIR`/sessions/default.json（默认 `~/.nami-agent`），重启程序后接着上次的对话继续，输入 `exit` 或 `quit` 退出）：
+  `./mvnw -pl l04-context -am compile exec:java`
 
 ## 3. 已知注意事项
 
@@ -43,7 +46,9 @@
   `cd <实验目录> && <仓库路径>/mvnw -f <仓库路径>/pom.xml -pl l02-tools -am compile exec:java`
   （`Env` 向上查找 `.env` 也是从当前目录开始的，这种启动方式读不到仓库根目录的 `.env`，需改用环境变量提供 `API_KEY`。）
 - **隐私与密钥保护**：`.env` 与 `target/` 已由 `.gitignore` 排除；提交前务必扫描暂存区确保无 `sk-` 密钥或私人信息。
+- **第 4 课的软/硬限是演示值**：`SOFT_LIMIT=16000` / `HARD_LIMIT=24000` 是原版注释里"方便你复现"的小值，实际按模型窗口比例设置；阈值判断用的是上一轮 API 返回的真实 `prompt_tokens`（存在 `TokenUsage` 盒子里跨轮共享，重启进程后从 0 重新积累）。
+- **第 4 课的会话文件在工作区外**：状态目录默认 `~/.nami-agent`（`NAMI_STATE_DIR` 可覆盖），会话存在 `sessions/<name>.json`，Agent 的文件工具碰不到（设计如此，防误改）；真机跑过后可在该目录查看 pretty JSON。压缩摘要那一次模型调用不带 `tools`。
 
 ## 4. 下一步
 
-- 迁移 **`[L04]` `l04-context`**：上下文三层治理与会话持久化（动手写代码前按 `LESSON_SPECS.md` 的 `## [L04]` 锚点局部加载该课规格）。
+- 迁移 **`[L05]` `l05-skills`**：项目说明常驻与 Skills 按需加载（动手写代码前按 `LESSON_SPECS.md` 的 `## [L05]` 锚点局部加载该课规格）。

@@ -4,6 +4,20 @@
 
 「Java 知识」一行里的 `#n` 指向跨项目共享记忆 `/Users/wuxue/project/dev-memory/USER.md`（详解在同目录的 `JAVA_DETAILS.md`）的 Java 知识台账。
 
+## 2026-12-13 · 迁移第 4 课 l04-context：上下文三层治理与会话持久化
+
+- **类型**：新增模块
+- **提交**：feat: 迁移第 4 课 l04-context 上下文三层治理与会话持久化
+- **变更**：
+  - 新增 `l04-context` 模块（`com.namiagent.lesson04`），在根 `pom.xml` 登记并开启 `exec-maven-plugin`；`ToolRegistry` / `BuiltinTools` / `PermissionManager` / `Risk` / `Decision` 从第 3 课拷贝沿用（原版两课之间这些文件本就逐字相同）
+  - 新增 `Context`（对应原版 `context.py`）：`truncateToolResult`（超 4000 字符保留头尾各 2000 + `...[中间省略 N 字符]...`）、`clearOldToolResults`（保留最近 3 条 `tool` 消息原文，更早的只把 `content` 换成占位符，绝不删消息保配对）、`splitForCompact`（仅在 user 消息边界切分，返回 `Optional<CompactSplit>`，两段是 `List.copyOf` 拷贝）、`renderForSummary`（assistant 工具调用压成一行）、`compact`（摘要请求不带 `tools`，重组为 `[system, 摘要 user, assistant 确认, ...recent]`）、`saveSession` / `loadSession`（pretty JSON、中文不转义、`TypeReference` 读回 `List<ChatMessage>`）；状态目录 `NAMI_STATE_DIR`（默认 `~/.nami-agent`）/sessions
+  - `Agent`：新增 `TokenUsage` 可变盒子（对应原版模块级 `usage` 字典）跨轮传递真实 `prompt_tokens`；每步调模型前按上一轮 token 数触发清理或压缩（`messages[:] = compact(...)` 译为 `clear + addAll`，且 `compact` 原样返回同一列表对象时跳过，防止把自己清空）；工具结果先过第 1 层截断；每步打印 `   [prompt_tokens=N]`；REPL 启动 `loadSession("default")`、每轮结束 `saveSession`
+  - 新增 `ContextTest`（7 用例：前 4 个 1:1 移植原版 `test_context.py` 的截断、清理不破坏配对、user 边界切分、会话读写往返，另补渲染与 compact 摘要重组/无内容不压缩）、`ContextAgentTest`（6 用例：REPL 跨进程续接会话、软限清理、硬限摘要重组、截断与权限记忆走真实链路、`handleCall` 回归）、`PermissionManagerTest`（15 用例从 l03 拷贝）
+  - 与原版的差异：`splitForCompact` 返回 `Optional` + 拷贝而非 `None` + 切片引用；`keepTurns=0` 时 Python 负索引 `-0` 的巧合退化行为不模拟（未定义用法，Java 版越界报错）；`compact` 摘要正文为 `null` 时按空串处理（Python 会拼出字符串 `"None"`）；截断按 UTF-16 代码单元计数（BMP 字符与 Python 码点一致，代理对极端情况可能切半）；会话 JSON 由 record 序列化生成（字段与 `exclude_none` 语义同原版 dict 版，两实现的文件互不相通）；Jackson pretty printer 与 `json.dumps(indent=2)` 空白细节不同；REPL 空行跳过 / EOF 正常退出沿用前几课
+- **影响**：根 `pom.xml` 模块列表、`docs/memory/PROJECT.md` 已建成模块表、运行命令与注意事项
+- **验证**：`./mvnw verify` 全仓库 56 个测试全绿（l04 新增 28 个）；本机未配 `API_KEY`，用本地假模型接口实跑两遍 `./mvnw -pl l04-context -am compile exec:java`（`NAMI_WORKSPACE` / `NAMI_STATE_DIR` 指向临时目录）：第一轮工具调用、`   [prompt_tokens=1234]` 打印、6000 字符工具结果落盘为 4022 字符（头 2000 + 省略 + 尾 2000）；第二轮新进程装载旧会话，模型收到 6 条历史消息（续接成功）
+- **Java 知识**：`java.nio.file.Files` 文本读写与 `TypeReference` 泛型读回（共享台账新增 #48）、`List.subList` 视图陷阱与 `List.copyOf`（新增 #49）、文本块 `"""`（新增 #50）；复用 #2、#17、#18、#22、#25、#26、#39、#40、#41、#43、#45、#46、#47
+
 ## 2026-12-13 · 迁移第 3 课 l03-permissions：三关权限与安全边界
 
 - **类型**：新增模块
