@@ -1,3 +1,19 @@
+## 2026-12-13 · 迁移第 10 课 l10-planning：待办清单与代码强制只读的计划模式
+
+- **类型**：新增模块
+- **提交**：feat: 迁移第 10 课 l10-planning 待办清单与代码强制只读的计划模式
+- **变更**：
+  - 新增 `l10-planning` 模块（`com.namiagent.lesson10`），根 `pom.xml` 登记；第 9 课全部类拷贝沿用
+  - 新增 `Planning`（对应 planning.py）：`STATUS`（LinkedHashMap 保序 pending/in_progress/completed → `[ ]`/`[→]`/`[x]`）；`Step` record；`updatePlan`（steps 空校验、格式校验报错含原步骤 JSON 与合法状态枚举、同一时间最多 1 个 in_progress；更新 `session.plan`；扫描 messages 把以 `[plan]` 开头的旧计划工具结果原地替换为一句 OLD_PLAN——`messages.set(i, m.withContent(OLD_PLAN))`；返回 `[plan] 当前计划（done/total 完成）` + 渲染）；`submitPlan`（非 plan 模式回 Error；批准后 `perms.setMode("normal")`）；`enterPlanMode`（人触发，非工具）；`registerTools` 注册 update_plan（schema 嵌套 array/object/enum）与 submit_plan
+  - `PermissionManager`：`mode` 字段（"normal"/"plan"）+ getter/setter；check() 第 2 关在 SAFE/一直允许判定之前插入计划模式硬拦截（`plan` 且 risk!=SAFE 且不是 submit_plan → 拒绝文案「当前是计划模式，只能读和调查…」）；TOOL_RISK 加 `update_plan: SAFE`、`submit_plan: CONFIRM`；`renderCall` 加 submit_plan 分支（计划全文缩进展示）
+  - `Session`：`plan` 字段（List<Planning.Step>，内存不落盘）+ getter/setter；构造器注册 Planning 工具
+  - `SubAgentTools`：NEVER_FOR_SUB 加 `submit_plan`；spawn 里子会话 `setMode(parent.perms().mode())` 继承计划模式
+  - `AgentRunner` main 与 `TelegramBot.handleMessage`：`/plan ` 前缀触发 `enterPlanMode` 改写输入
+  - 新增 `PlanningTest`（6 用例 1:1 移植 test_planning.py：计划模式拦写且"一直允许"也拦读照常提交计划可问人、批准解锁（asked 顺序断言 submit_plan→write_file）、拒绝保持锁定、update_plan 折叠旧版只留最新、双重 in_progress 与非法 status 报错、子 Agent 继承计划模式且 toolset 无 submit_plan）；其余测试从 l09 拷贝（52 个）
+- **影响**：根 `pom.xml` 模块列表、`docs/memory/PROJECT.md` 模块表/测试数/注意事项
+- **验证**：`./mvnw verify` 全仓库 320 个测试全绿（l10 58 个）；REPL 真机链路：`/plan 任务` 进入计划模式，write_file 被硬拦（目录无 x.txt）、update_plan 记录计划、submit_plan 走确认（管道非交互自动拒绝）、会话正常收敛
+- **Java 知识**：本课无新 Java 语言点（设计课：状态机门禁 + 上下文原地折叠）；复用 #15（Map 遍历/LinkedHashMap 保序）、#48（withContent 不可变消息替换）、#56（RunContext 取会话）
+
 ## 2026-12-13 · 迁移第 9 课 l09-subagents：独立上下文子 Agent 与虚拟线程并行派发
 
 - **类型**：新增模块

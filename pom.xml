@@ -38,6 +38,7 @@
         <module>l07-scheduler-heartbeat</module>
         <module>l08-mcp</module>
         <module>l09-subagents</module>
+        <module>l10-planning</module>
     </modules>
 
     <dependencies>
