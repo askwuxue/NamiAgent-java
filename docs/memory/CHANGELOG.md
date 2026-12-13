@@ -1,3 +1,19 @@
+## 2026-12-13 · 迁移第 7 课 l07-scheduler-heartbeat：定时任务、心跳与无人值守预授权
+
+- **类型**：新增模块
+- **提交**：feat: 迁移第 7 课 l07-scheduler-heartbeat 定时任务心跳与无人值守预授权
+- **变更**：
+  - 新增 `l07-scheduler-heartbeat` 模块（`com.namiagent.lesson07`），在根 `pom.xml` 登记；第 6 课全部类（Session/AgentRunner/ChatChannel/TelegramChannel/TelegramBot 及 Context/权限/工具/技能）拷贝沿用
+  - 新增 `Scheduler`（对应原版 `scheduler.py`）：`nextRun` 解析 `every 30m`/`every 2h`/`daily 09:00`（最小间隔 5 分钟、时间合法性校验，非法抛 `IllegalArgumentException`）；任务 `Task` record（落盘字段 id/spec/prompt/chat_id/allow/kind/next_run 与原版 dict 一致）存 `STATE_DIR/tasks.json`，保存先写 `.tmp` 再 `Files.move` 原子替换；上限 20 个；`add` 校验预授权白名单（仅 `fetch_url`/`write_file`，`run_shell` 严禁）；`remove(taskId, chatId)`；`due()` 按 `Supplier<LocalDateTime>` 时钟判定；`markStarted` 从"现在"算下一次（停机不补跑）；`SCHED` 懒加载单例 + `currentChatId` 静态渠道上下文（测试可替换/设置）
+  - `makeTaskAsk`：无人值守确认回调，只放行预授权工具；`HEARTBEAT_PROMPT`/`taskInput`/`formatTasks`；`registerTools` 注册 `schedule_task`（schema 与原版一致含 kind 枚举）/`list_tasks`/`cancel_task`
+  - `Session` 构造时注册调度工具（对应原版 agent.py `import scheduler`）；`PermissionManager.TOOL_RISK` 加 `list_tasks: SAFE`、`schedule_task`/`cancel_task: CONFIRM`
+  - `TelegramBot`：`POLL_TIMEOUT=10`；`/tasks` 命令；`handleMessage` 在 run 前后设置/清除 `Scheduler.currentChatId`（finally）；`runDueTasks`（先 `markStarted` 再执行防反复重跑，心跳回 `HEARTBEAT_OK` 静默，出错转文本不抛出）；main 轮询间隙调用
+  - 新增 `SchedulerTest`（5 用例 1:1 移植原版 `test_scheduler.py`：时间语法与非法拦截、可控假时钟到期、停机不补跑与落盘重读、预授权放行/拦截、HEARTBEAT_OK 静默、无渠道上下文报错与创建/列出/拦截 run_shell）；其余测试从 l06 拷贝（含 40 个用例）
+  - 与原版的差异：非法间隔报错文案「间隔不能小于 5 分钟」（Python 会把 timedelta repr 成 `5:00:00` 拼进文案）；`Task` 为不可变 record，`markStarted` 返回更新后的新对象并原地替换列表元素（Python 原地改 dict）；`Scheduler` 读写文件异常包装为 `IllegalStateException`（Python 会直接抛 OSError）；任务表 `remove` 后 `tasks()` 旧引用失效（与 Python 重赋值 self.tasks 行为一致）
+- **影响**：根 `pom.xml` 模块列表、`docs/memory/PROJECT.md` 已建成模块表、运行命令与注意事项
+- **验证**：`./mvnw verify` 全仓库 164 个测试全绿（l07 新增 40 个）；终端 REPL 用本地假模型实跑：`list_tasks` 工具已注册并返回「当前没有定时任务。」（Telegram 调度链路由 FakeChannel + 假时钟单测覆盖，无需真实 token）
+- **Java 知识**：`LocalDateTime` 日历运算与可注入时钟（新增 #53）、`Files.move` 原子替换（新增 #54）；复用 #2、#15、#25、#32、#33、#42、#45、#46、#48、#49、#51、#52
+
 ## 2026-12-13 · 迁移第 6 课 l06-chat-apps：内核与 I/O 解耦 + Telegram 常驻渠道
 
 - **类型**：新增模块（含核心重构）

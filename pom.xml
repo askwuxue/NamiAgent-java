@@ -35,6 +35,7 @@
         <module>l04-context</module>
         <module>l05-skills</module>
         <module>l06-chat-apps</module>
+        <module>l07-scheduler-heartbeat</module>
     </modules>
 
     <dependencies>
