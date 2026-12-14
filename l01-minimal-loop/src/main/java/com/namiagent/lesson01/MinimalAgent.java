@@ -28,6 +28,8 @@ import tools.jackson.databind.node.ObjectNode;
  *
  * 运行方式：
  *   ./mvnw -pl l01-minimal-loop -am compile exec:java -Dexec.args="在当前目录创建 hello.txt，写入你好，再读取它"
+ * ./mvnw -pl l01-minimal-loop -am compile exec:java -Dexec.args="读取MinimalAgent.java，用三句话总结这个程序"
+ *   ./mvnw -pl l01-minimal-loop -am compile exec:java -Dexec.args="写一个 fib.java，并运行测试 fib(10)"
  */
 public final class MinimalAgent {
 

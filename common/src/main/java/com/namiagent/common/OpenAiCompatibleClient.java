@@ -63,6 +63,8 @@ public final class OpenAiCompatibleClient implements LlmClient {
                 .build();
 
         HttpResponse<String> response;
+        System.out.println(">>> 请求模型接口: " + httpRequest.bodyPublisher().map(p -> requestBody).orElse("<empty>") + "\n");
+        System.out.println("=====================================================================");
         try {
             response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         } catch (InterruptedException e) {
@@ -76,6 +78,7 @@ public final class OpenAiCompatibleClient implements LlmClient {
             throw new IllegalStateException(
                     "模型接口返回 HTTP " + response.statusCode() + ": " + truncate(response.body(), 500));
         }
+        System.out.println(">>> 请求模型接口响应: " + response.body() + "\n");
         return parseChatResponse(response.body());
     }
 
