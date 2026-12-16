@@ -18,9 +18,9 @@
 
 | 模块 | 对应原课 | 形态与主入口 | 核心内容 | 测试数 |
 |---|---|---|---|---|
-| `common` | 基础底座 | 共享库（无 `main`） | `Env`（环境变量优先 + 向上查找 `.env`）、`Json`（Jackson 3 单例）、保留 DeepSeek `reasoning_content` 且省略 `null` 字段的消息/请求模型、`LlmClient` 接口与基于 JDK `HttpClient` 的 `OpenAiCompatibleClient`（终端分块显示模型请求与成功响应，JSON 按两空格缩进，实际请求仍为紧凑格式） | 4 |
+| `common` | 基础底座 | 共享库（无 `main`） | `Env`（环境变量优先 + 向上查找 `.env`）、`Json`（Jackson 3 单例）、保留 DeepSeek `reasoning_content` 且省略 `null` 字段的消息/请求模型、`LlmClient` 接口与基于 JDK `HttpClient` 的 `OpenAiCompatibleClient`（默认分块打印 JSON，可通过回调接收 `Exchange` 自定义显示，实际请求仍为紧凑格式） | 4 |
 | `l01-minimal-loop` | `lessons/lesson-01` | 命令行：`com.namiagent.lesson01.MinimalAgent` | 单文件最小 Agent 循环（`MAX_STEPS=20`）：`read_file`、`write_file`、`run_shell`（执行前终端 `y/n` 确认、60s 超时、临时文件重定向防管道死锁、保留末尾 4000 字）+ 工具报错转文本回传自愈 | 2 |
-| `l02-tools` | `lessons/lesson-02` | 命令行 REPL：`com.namiagent.lesson02.Agent` | `ToolRegistry` 工具注册表（`LinkedHashMap` 保序、统一执行器永不抛异常、输出超 8000 字符截断）+ `BuiltinTools.registerAll` 显式注册 5 个工具（新增 `list_dir`、`fetch_url`；`run_shell` 30s 超时并强杀整个进程树）+ 多轮对话 REPL（各轮共用同一份 `messages`） | 5 |
+| `l02-tools` | `lessons/lesson-02` | 命令行 REPL：`com.namiagent.lesson02.Agent` | `ToolRegistry` 工具注册表（`LinkedHashMap` 保序、统一执行器永不抛异常、输出超 8000 字符截断）+ `BuiltinTools.registerAll` 显式注册 5 个工具（新增 `list_dir`、`fetch_url`；`run_shell` 30s 超时并强杀整个进程树）+ 多轮对话 REPL（各轮共用同一份 `messages`），默认两行模型摘要，`/json` 按需查看报文 | 6 |
 | `l03-permissions` | `lessons/lesson-03` | 命令行 REPL：`com.namiagent.lesson03.Agent` | 在第 2 课基础上加三关权限（`ToolRegistry` 原样沿用）：工作区锁定（`NAMI_WORKSPACE`，默认启动目录；`resolveInWorkspace` 逐段跟随符号链接，识别 `../` 穿越、外部软链接、软链接后的 `..`）+ `PermissionManager`（硬规则 → 风险分级与"本次会话一直允许"记忆 → 人工确认，`AskHandler` 可注入）+ 工具层双保险；`run_shell` 超时返回 `[超时]` 提示文本 | 17 |
 | `l04-context` | `lessons/lesson-04` | 命令行 REPL：`com.namiagent.lesson04.Agent` | 第 3 课的权限/工具全部沿用，新增上下文三层治理与会话持久化：第 1 层 `truncateToolResult`（工具结果超 4000 字符保留头尾各 2000 + 中间省略说明）；第 2 层 `clearOldToolResults`（上轮真实 `prompt_tokens > 16000` 时把更早的 `tool` 消息 `content` 换成占位符，只改内容绝不删消息）；第 3 层 `compact`（`> 24000` 时仅在 user 消息边界切分旧对话、不带 `tools` 调模型生成摘要后重组为 `[system, 摘要 user, assistant 确认, ...最近两轮]`）；每步打印 `   [prompt_tokens=N]`；会话存 `NAMI_STATE_DIR`（默认 `~/.nami-agent`）下 `sessions/default.json`，启动时装载、每轮结束自动保存 | 28 |
 | `l05-skills` | `lessons/lesson-05` | 命令行 REPL：`com.namiagent.lesson05.Agent` | 第 4 课全部沿用，新增技能机制：`SkillsManager` 扫描 `workspace/skills/*/SKILL.md`（手写 frontmatter 解析，缺 description 跳过），AGENTS.md 前 3000 字与技能摘要目录每次启动拼进 system prompt（`buildSystem`，摘要渐进披露）；`load_skill` 工具按需读正文（前缀 `[skill]`，同目录辅助文件有提示）；第 2 层清理跳过 `[skill]` 开头的工具结果；`write_file` 禁改 `workspace/skills/`（技能只读） | 33 |
@@ -33,7 +33,10 @@
 
 ### 常用运行与验证命令
 
-- 全量编译与单测（零 API 费用）：`./mvnw verify`（当前共 385 个测试全绿）
+- **第 2 课终端日志**　每次模型调用有编号。回答结束后，在 `你>` 输入 `/json` 查看最后一次调用，`/json 1` 查看最近一轮的第一次调用。只保留最近一轮，输入下一个任务时清空报文列表，会话历史照常保留。
+  - 交互终端使用本机 Vim 的只读视图。`m`、`t` 分别开合 `messages`、`tools`，`↑` / `↓` 选中其他字段后按空格切换，`q` 返回对话。非交互环境或无法启动 Vim 时直接输出缩进 JSON。
+
+- 全量编译与单测（零 API 费用）：`./mvnw verify`（当前共 386 个测试全绿）
 - 运行第 1 课（需在环境变量或仓库根目录 `.env` 配置 `API_KEY`）：
   `./mvnw -pl l01-minimal-loop -am compile exec:java -Dexec.args="你的任务"`
 - 运行第 2 课（同样需要 `API_KEY`；出现 `你> ` 提示符后可多轮对话，输入 `exit` 或 `quit` 退出）：
@@ -69,5 +72,5 @@
 
 ## 4. 下一步
 
-- **全部 11 课迁移已完成**（l01~l11，每课一个 commit），全仓库 385 个测试全绿。
+- **全部 11 课迁移已完成**（l01~l11，每课一个 commit），全仓库 386 个测试全绿。
 - 可选后续：**`nami-web`**（阶段 4，浏览器双栏实时可视化 + `--demo` 剧本模式，规格在 `LESSON_SPECS.md` 的 `## [WEB]` 锚点）——用户尚未批准，未开工。

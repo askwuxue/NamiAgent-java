@@ -51,6 +51,11 @@ public final class Agent {
             String model,
             ToolRegistry registry) throws IOException {
         List<ChatMessage> messages = newSession();
+        ModelLog log = new ModelLog(out);
+        if (client instanceof OpenAiCompatibleClient http) {
+            client = request -> log.create(http, request);
+            out.println("输入 /json 查看最近一次调用，/json 1 查看上一轮的第 1 次调用。");
+        }
         while (true) {
             out.print("你> ");
             out.flush();
@@ -66,6 +71,11 @@ public final class Agent {
             if (q.equals("exit") || q.equals("quit")) {
                 break;
             }
+            if (q.equals("/json") || q.startsWith("/json ")) {
+                log.show(q.substring("/json".length()).strip());
+                continue;
+            }
+            log.clear();
             String answer = run(q, messages, client, model, registry);
             out.println("\n" + answer + "\n");
         }

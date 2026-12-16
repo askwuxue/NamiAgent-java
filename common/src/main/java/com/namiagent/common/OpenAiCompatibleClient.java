@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.util.DefaultIndenter;
 import tools.jackson.core.util.DefaultPrettyPrinter;
@@ -64,6 +65,22 @@ public final class OpenAiCompatibleClient implements LlmClient {
 
     @Override
     public ChatResponse create(ChatRequest request) {
+        int toolCount = request.tools() == null ? 0 : request.tools().size();
+        System.out.println("\n>>> 模型请求 ── " + request.messages().size() + " 条消息 · " + toolCount + " 个工具\n"
+                + LOG_WRITER.writeValueAsString(request));
+        return create(request, exchange -> System.out.println("\n<<< 模型响应 ── HTTP " + exchange.statusCode()
+                + "\n" + LOG_WRITER.writeValueAsString(exchange.response()) + "\n"));
+    }
+
+    /** 一次调用的完整报文，不包含认证请求头。需要查看时再做缩进排版。 */
+    public record Exchange(ChatRequest request, int statusCode, JsonNode response) {
+        public String prettyJson() {
+            return LOG_WRITER.writeValueAsString(this);
+        }
+    }
+
+    /** 允许课程自己展示报文，HTTP 收发和回复解析仍然只做一次。 */
+    public ChatResponse create(ChatRequest request, Consumer<Exchange> onExchange) {
         String requestBody = Json.stringify(request);
         HttpRequest httpRequest = HttpRequest.newBuilder(endpoint)
                 .timeout(requestTimeout)
@@ -71,10 +88,6 @@ public final class OpenAiCompatibleClient implements LlmClient {
                 .header("Authorization", "Bearer " + apiKey)
                 .POST(HttpRequest.BodyPublishers.ofString(requestBody, StandardCharsets.UTF_8))
                 .build();
-
-        int toolCount = request.tools() == null ? 0 : request.tools().size();
-        System.out.println("\n>>> 模型请求 ── " + request.messages().size() + " 条消息 · " + toolCount + " 个工具\n"
-                + LOG_WRITER.writeValueAsString(request));
 
         HttpResponse<String> response;
         try {
@@ -90,16 +103,15 @@ public final class OpenAiCompatibleClient implements LlmClient {
             throw new IllegalStateException(
                     "模型接口返回 HTTP " + response.statusCode() + ": " + truncate(response.body(), 500));
         }
-        String title = "\n<<< 模型响应 ── HTTP " + response.statusCode() + "\n";
         JsonNode root;
         try {
             root = Json.parse(response.body());
         } catch (JacksonException e) {
             // 服务返回非 JSON 时，仍能在终端看到原文。
-            System.out.println(title + response.body() + "\n");
+            System.out.println("\n<<< 模型响应 ── HTTP " + response.statusCode() + "\n" + response.body() + "\n");
             throw e;
         }
-        System.out.println(title + LOG_WRITER.writeValueAsString(root) + "\n");
+        onExchange.accept(new Exchange(request, response.statusCode(), root));
         return parseChatResponse(root, response.body());
     }
 
