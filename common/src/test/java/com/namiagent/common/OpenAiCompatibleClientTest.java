@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.sun.net.httpserver.HttpServer;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.PrintStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -114,12 +116,32 @@ class OpenAiCompatibleClientTest {
             toolSchema.put("type", "function");
             toolSchema.putObject("function").put("name", "write_file");
 
-            ChatResponse resp = client.create(ChatRequest.of(
+            ChatRequest request = ChatRequest.of(
                     "deepseek-flash",
                     List.of(ChatMessage.user("写个脚本")),
-                    List.of(toolSchema)));
+                    List.of(toolSchema));
+            ByteArrayOutputStream log = new ByteArrayOutputStream();
+            PrintStream original = System.out;
+            ChatResponse resp;
+            try (PrintStream capture = new PrintStream(log, true, StandardCharsets.UTF_8)) {
+                System.setOut(capture);
+                resp = client.create(request);
+            } finally {
+                System.setOut(original);
+            }
 
             assertThat(capturedAuth.get()).isEqualTo("Bearer test-key");
+            assertThat(capturedBody.get()).isEqualTo(Json.stringify(request));
+            assertThat(log.toString(StandardCharsets.UTF_8).replace("\r\n", "\n"))
+                    .doesNotContain("test-key")
+                    .containsSubsequence(
+                            ">>> 模型请求 ── 1 条消息 · 1 个工具\n{",
+                            "  \"messages\": [\n    {\n      \"role\": \"user\"",
+                            "  \"tools\": [\n    {",
+                            "<<< 模型响应 ── HTTP 200\n{",
+                            "  \"choices\": [\n    {",
+                            "        \"tool_calls\": [\n          {",
+                            "  \"usage\": {");
             JsonNode sentJson = Json.parse(capturedBody.get());
             assertThat(sentJson.path("model").asString()).isEqualTo("deepseek-flash");
             assertThat(sentJson.path("tools")).hasSize(1);

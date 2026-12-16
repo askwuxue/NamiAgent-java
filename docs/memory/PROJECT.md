@@ -18,7 +18,7 @@
 
 | 模块 | 对应原课 | 形态与主入口 | 核心内容 | 测试数 |
 |---|---|---|---|---|
-| `common` | 基础底座 | 共享库（无 `main`） | `Env`（环境变量优先 + 向上查找 `.env`）、`Json`（Jackson 3 单例）、保留 DeepSeek `reasoning_content` 且省略 `null` 字段的消息/请求模型、`LlmClient` 接口与基于 JDK `HttpClient` 的 `OpenAiCompatibleClient` | 4 |
+| `common` | 基础底座 | 共享库（无 `main`） | `Env`（环境变量优先 + 向上查找 `.env`）、`Json`（Jackson 3 单例）、保留 DeepSeek `reasoning_content` 且省略 `null` 字段的消息/请求模型、`LlmClient` 接口与基于 JDK `HttpClient` 的 `OpenAiCompatibleClient`（终端分块显示模型请求与成功响应，JSON 按两空格缩进，实际请求仍为紧凑格式） | 4 |
 | `l01-minimal-loop` | `lessons/lesson-01` | 命令行：`com.namiagent.lesson01.MinimalAgent` | 单文件最小 Agent 循环（`MAX_STEPS=20`）：`read_file`、`write_file`、`run_shell`（执行前终端 `y/n` 确认、60s 超时、临时文件重定向防管道死锁、保留末尾 4000 字）+ 工具报错转文本回传自愈 | 2 |
 | `l02-tools` | `lessons/lesson-02` | 命令行 REPL：`com.namiagent.lesson02.Agent` | `ToolRegistry` 工具注册表（`LinkedHashMap` 保序、统一执行器永不抛异常、输出超 8000 字符截断）+ `BuiltinTools.registerAll` 显式注册 5 个工具（新增 `list_dir`、`fetch_url`；`run_shell` 30s 超时并强杀整个进程树）+ 多轮对话 REPL（各轮共用同一份 `messages`） | 5 |
 | `l03-permissions` | `lessons/lesson-03` | 命令行 REPL：`com.namiagent.lesson03.Agent` | 在第 2 课基础上加三关权限（`ToolRegistry` 原样沿用）：工作区锁定（`NAMI_WORKSPACE`，默认启动目录；`resolveInWorkspace` 逐段跟随符号链接，识别 `../` 穿越、外部软链接、软链接后的 `..`）+ `PermissionManager`（硬规则 → 风险分级与"本次会话一直允许"记忆 → 人工确认，`AskHandler` 可注入）+ 工具层双保险；`run_shell` 超时返回 `[超时]` 提示文本 | 17 |

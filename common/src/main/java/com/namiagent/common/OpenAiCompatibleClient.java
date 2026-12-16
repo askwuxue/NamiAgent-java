@@ -9,7 +9,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.util.DefaultIndenter;
+import tools.jackson.core.util.DefaultPrettyPrinter;
+import tools.jackson.core.util.Separators;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectWriter;
 
 /**
  * 基于 JDK 21 标准库 HttpClient 的极薄 OpenAI 兼容客户端（默认对接 DeepSeek）。
@@ -19,6 +24,11 @@ public final class OpenAiCompatibleClient implements LlmClient {
 
     public static final String DEFAULT_BASE_URL = "https://api.deepseek.com";
     public static final String DEFAULT_MODEL = "deepseek-flash";
+
+    // 只给终端日志排版，让 messages、tools 和 tool_calls 里的每一项也换行缩进。
+    private static final ObjectWriter LOG_WRITER = Json.mapper().writer().with(
+            new DefaultPrettyPrinter(new Separators().withObjectNameValueSpacing(Separators.Spacing.AFTER))
+                    .withArrayIndenter(DefaultIndenter.SYSTEM_LINEFEED_INSTANCE));
 
     private final HttpClient httpClient;
     private final URI endpoint;
@@ -62,9 +72,11 @@ public final class OpenAiCompatibleClient implements LlmClient {
                 .POST(HttpRequest.BodyPublishers.ofString(requestBody, StandardCharsets.UTF_8))
                 .build();
 
+        int toolCount = request.tools() == null ? 0 : request.tools().size();
+        System.out.println("\n>>> 模型请求 ── " + request.messages().size() + " 条消息 · " + toolCount + " 个工具\n"
+                + LOG_WRITER.writeValueAsString(request));
+
         HttpResponse<String> response;
-        System.out.println(">>> 请求模型接口: " + httpRequest.bodyPublisher().map(p -> requestBody).orElse("<empty>") + "\n");
-        System.out.println("=====================================================================");
         try {
             response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         } catch (InterruptedException e) {
@@ -78,12 +90,20 @@ public final class OpenAiCompatibleClient implements LlmClient {
             throw new IllegalStateException(
                     "模型接口返回 HTTP " + response.statusCode() + ": " + truncate(response.body(), 500));
         }
-        System.out.println(">>> 请求模型接口响应: " + response.body() + "\n");
-        return parseChatResponse(response.body());
+        String title = "\n<<< 模型响应 ── HTTP " + response.statusCode() + "\n";
+        JsonNode root;
+        try {
+            root = Json.parse(response.body());
+        } catch (JacksonException e) {
+            // 服务返回非 JSON 时，仍能在终端看到原文。
+            System.out.println(title + response.body() + "\n");
+            throw e;
+        }
+        System.out.println(title + LOG_WRITER.writeValueAsString(root) + "\n");
+        return parseChatResponse(root, response.body());
     }
 
-    static ChatResponse parseChatResponse(String body) {
-        JsonNode root = Json.parse(body);
+    private static ChatResponse parseChatResponse(JsonNode root, String body) {
         JsonNode choices = root.path("choices");
         if (!choices.isArray() || choices.isEmpty()) {
             throw new IllegalStateException("模型响应缺少 choices: " + truncate(body, 300));
