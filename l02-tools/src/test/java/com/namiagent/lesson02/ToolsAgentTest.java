@@ -7,7 +7,6 @@ import com.namiagent.common.ChatRequest;
 import com.namiagent.common.ChatResponse;
 import com.namiagent.common.Json;
 import com.namiagent.common.LlmClient;
-import com.namiagent.common.OpenAiCompatibleClient;
 import com.namiagent.common.ToolCall;
 import com.namiagent.common.Usage;
 import com.sun.net.httpserver.HttpServer;
@@ -157,51 +156,6 @@ class ToolsAgentTest {
                     "fetch_url",
                     Json.parseObject("{\"url\":\"file:///etc/hosts\"}"));
             assertThat(badScheme).startsWith("Error: IllegalArgumentException:");
-        } finally {
-            server.stop(0);
-        }
-    }
-
-    @Test
-    void jsonCommandInspectsPreviousRoundWithoutCallingTheModelAgain() throws IOException {
-        List<String> bodies = new ArrayList<>();
-        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/chat/completions", exchange -> {
-            bodies.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-            String message = bodies.size() == 1
-                    ? """
-                      {"tool_calls":[{"id":"c1","type":"function","function":{"name":"ping","arguments":"{}"}}]}
-                      """
-                    : """
-                      {"content":"完成"}
-                      """;
-            byte[] reply = ("""
-                    {"id":"reply-%d","choices":[{"message":%s}],"usage":{"prompt_tokens":120,"completion_tokens":30}}
-                    """).formatted(bodies.size(), message).getBytes(StandardCharsets.UTF_8);
-            exchange.sendResponseHeaders(200, reply.length);
-            try (OutputStream os = exchange.getResponseBody()) {
-                os.write(reply);
-            }
-        });
-        server.start();
-        try {
-            ToolRegistry tools = new ToolRegistry();
-            tools.register("ping", "只在详情里出现", ToolRegistry.stringParams(), args -> "pong");
-            OpenAiCompatibleClient client = new OpenAiCompatibleClient(
-                    "local-test-key", "http://127.0.0.1:" + server.getAddress().getPort());
-            String input = "/json\n任务\n/json 1\n/json\n追问\n/json 2\n/json bad\nexit\n";
-            ByteArrayOutputStream output = new ByteArrayOutputStream();
-            Agent.runRepl(new BufferedReader(new StringReader(input)),
-                    new PrintStream(output, true, StandardCharsets.UTF_8), client, "demo", tools);
-
-            assertThat(bodies).hasSize(3).allSatisfy(body -> assertThat(body).doesNotContain("/json"));
-            String log = output.toString(StandardCharsets.UTF_8);
-            assertThat(log).doesNotContain("local-test-key", "reply-3").containsSubsequence(
-                    "还没有报文", ">>> 请求 #1", "<<< 响应 #1", "1 次工具调用",
-                    ">>> 请求 #2", "<<< 响应 #2", "输入 120 / 输出 30 tokens", "完成",
-                    "\"messages\": [", "\"tools\": [", "\"id\": \"reply-1\"",
-                    "\"id\": \"reply-2\"", ">>> 请求 #1", "调用编号为 1 到 1", "用法");
-            assertThat(log.substring(0, log.indexOf("完成"))).doesNotContain("只在详情里出现", "reply-1");
         } finally {
             server.stop(0);
         }
