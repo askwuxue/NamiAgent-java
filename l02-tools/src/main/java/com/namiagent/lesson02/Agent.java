@@ -16,6 +16,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -35,13 +37,31 @@ public final class Agent {
     }
 
     public static void main(String[] args) throws IOException {
-        LlmClient client = OpenAiCompatibleClient.fromEnv();
+        String apiKey = Env.require("API_KEY");
+        String baseUrl = Env.getOrDefault("BASE_URL", OpenAiCompatibleClient.DEFAULT_BASE_URL);
         ToolRegistry registry = new ToolRegistry();
         BuiltinTools.registerAll(registry, Path.of(System.getProperty("user.dir")));
 
         // 不要 close 包装了 System.in 的 BufferedReader，避免意外关掉进程标准输入
         BufferedReader stdin = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
-        runRepl(stdin, System.out, client, MODEL, registry);
+        try (LiveInspector panel = startInspector(apiKey)) {
+            boolean interactive = System.console() != null && !"dumb".equals(System.getenv("TERM"));
+            LiveOutput output = new LiveOutput(System.out, interactive, panel == null ? event -> {} : panel::publish);
+            try (StreamingClient client = new StreamingClient(apiKey, baseUrl, output)) {
+                runRepl(stdin, System.out, client, MODEL, registry, output);
+            }
+        }
+    }
+
+    private static LiveInspector startInspector(String apiKey) {
+        try {
+            LiveInspector panel = new LiveInspector(apiKey);
+            System.out.println("实时面板 " + panel.url());
+            return panel;
+        } catch (IOException e) {
+            System.err.println("实时面板启动失败，继续使用终端 · " + e.getMessage());
+            return null;
+        }
     }
 
     public static void runRepl(
@@ -50,6 +70,16 @@ public final class Agent {
             LlmClient client,
             String model,
             ToolRegistry registry) throws IOException {
+        runRepl(in, out, client, model, registry, new LiveOutput(out, false, event -> {}));
+    }
+
+    static void runRepl(
+            BufferedReader in,
+            PrintStream out,
+            LlmClient client,
+            String model,
+            ToolRegistry registry,
+            LiveOutput output) throws IOException {
         List<ChatMessage> messages = newSession();
         while (true) {
             out.print("你> ");
@@ -66,8 +96,22 @@ public final class Agent {
             if (q.equals("exit") || q.equals("quit")) {
                 break;
             }
-            String answer = run(q, messages, client, model, registry);
-            out.println("\n" + answer + "\n");
+            int previousSize = messages.size();
+            output.accept(LiveOutput.event("turn_start").put("text", q));
+            try {
+                String answer = run(q, messages, client, model, registry, output);
+                output.accept(LiveOutput.event("done").put("text", answer));
+            } catch (IllegalStateException error) {
+                // 失败的 create 尚未追加 assistant。保留已配对的工具结果，避免下一轮重复操作。
+                String detail = error.getMessage();
+                if (messages.size() == previousSize + 1) {
+                    messages.removeLast();
+                } else if (messages.size() > previousSize) {
+                    detail += "。本轮已有工具调用，请在面板核对结果后再继续。";
+                }
+                output.accept(LiveOutput.event("error").put("text", detail));
+                if (Thread.currentThread().isInterrupted()) return;
+            }
         }
     }
 
@@ -91,6 +135,16 @@ public final class Agent {
             LlmClient client,
             String model,
             ToolRegistry registry) {
+        return run(userInput, messages, client, model, registry, event -> {});
+    }
+
+    private static String run(
+            String userInput,
+            List<ChatMessage> messages,
+            LlmClient client,
+            String model,
+            ToolRegistry registry,
+            Consumer<ObjectNode> events) {
         messages.add(ChatMessage.user(userInput));
         List<ObjectNode> schemas = registry.getSchemas();
 
@@ -108,20 +162,21 @@ public final class Agent {
             for (ToolCall call : msg.toolCalls()) {
                 String name = call.name();
                 String rawArgs = call.arguments();
-                String result;
-                ObjectNode parsedArgs;
+                ObjectNode start = LiveOutput.event("tool_start").put("id", call.id()).put("name", name);
+                ObjectNode parsedArgs = null;
                 try {
                     parsedArgs = Json.parseObject(rawArgs);
-                } catch (Exception e) {
-                    result = "Error: 参数不是合法的 JSON";
-                    messages.add(ChatMessage.tool(call.id(), result));
-                    continue;
+                    start.set("args", parsedArgs);
+                } catch (IllegalArgumentException | JacksonException e) {
+                    start.put("args", rawArgs);
                 }
-
-                String preview = rawArgs.length() > 80 ? rawArgs.substring(0, 80) : rawArgs;
-                System.out.println("🔧 " + name + "(" + preview + ")");
-                result = registry.execute(name, parsedArgs);
+                events.accept(start);
+                String result = parsedArgs == null
+                        ? "Error: 参数不是合法的 JSON"
+                        : registry.execute(name, parsedArgs);
                 messages.add(ChatMessage.tool(call.id(), result));
+                events.accept(LiveOutput.event("tool_result")
+                        .put("id", call.id()).put("name", name).put("result", result));
             }
         }
 

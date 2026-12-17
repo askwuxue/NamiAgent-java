@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>实时调用 · 第 2 课 · NamiAgent</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light;--paper:#fff;--bg:#f3f6f8;--ink:#162834;--muted:#597080;--line:#dde5ea;--soft:#f5f8fa;--accent:#136654;--wash:#e6f6f1;--focus:#1777b4;--method:#6351a2;--code:#244666;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;font:14px/1.55 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+h1,h2,p,pre{margin:0}button,select,summary{font:inherit;color:inherit;cursor:pointer}button{border:0;background:transparent;padding:0}button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--focus);outline-offset:1px}
+[hidden]{display:none!important}svg{flex:none;vertical-align:middle}code,pre,.mono{font-family:var(--mono);font-size:13px}
+.bar{height:64px;background:var(--paper);border-bottom:1px solid var(--line)}.wrap{width:min(1120px,94%);margin:auto}.flex,.between{display:flex;align-items:center;gap:10px}.between{justify-content:space-between}.bar .wrap{height:100%}.mark{width:30px;height:30px;color:white;background:#117663;border-radius:9px;display:grid;place-items:center}
+.brand{font-size:17px;letter-spacing:-.5px;font-weight:680}.sep{height:15px;width:1px;background:var(--line);margin:0 4px}.lesson,.muted{color:var(--muted);font-size:13px}.tag{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:7px;color:var(--accent);background:var(--wash);font-size:12px;font-weight:550}
+main.wrap{padding:25px 0}.title{margin-bottom:17px;gap:12px}h1{font-size:23px;letter-spacing:-.6px;font-weight:650}.title p{margin-top:3px;color:var(--muted);font-size:13px}
+
+.terminal{border-radius:14px;background:#12232d;color:#e7eff4;padding:15px 20px 18px;box-shadow:0 2px 4px #14232d0c}.terminal .caption{color:#aec2ce;font:12px var(--mono);height:18px}.prompt{color:#73d9b9;font-weight:600}.termline{display:flex;gap:11px;align-items:baseline;font-size:14px;margin-top:10px;overflow-wrap:anywhere}.termline .leading{white-space:nowrap;min-width:42px}.terminal #termout{line-height:1.7;min-height:24px;color:#c8d9e4}.terminal #termout.final{color:#f0f7fa}
+.cursor:after{content:"";display:inline-block;height:1.06em;width:6px;background:#67dbae;vertical-align:-.16em;margin-left:4px;animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.2}}
+.grid{display:grid;grid-template-columns:minmax(236px,29%) minmax(0,1fr);gap:16px;margin:16px 0}.panel{border:1px solid var(--line);border-radius:14px;background:var(--paper);min-width:0;box-shadow:0 2px 5px #10233603}
+.heading{padding:14px 17px;border-bottom:1px solid var(--line);min-height:53px}h2{font-size:15px;font-weight:630}.small{font-size:12px;color:var(--muted)}.heading .tag{padding:3px 9px;border-radius:20px}
+#count{font:12px var(--mono);color:var(--muted)}#steps{display:flex;flex-direction:column;gap:5px;padding:9px}
+.step{display:grid;grid-template-columns:30px minmax(0,1fr) auto;text-align:left;width:100%;column-gap:9px;row-gap:4px;align-items:center;padding:12px 10px;border-radius:9px;border:1px solid transparent}
+.step:hover,.field:hover>summary,summary:hover{background:var(--soft)}.step[aria-pressed=true]{border-color:#85c4b3;background:var(--wash)}
+.num{grid-area:1/1/3/2;font:12px var(--mono);background:var(--soft);border:1px solid var(--line);border-radius:9px;height:30px;display:grid;place-items:center}.step[aria-pressed=true] .num{color:white;background:#137965;border-color:transparent}
+.step b{font-size:14px;font-weight:600;overflow-wrap:anywhere}.step .small{grid-area:2/2/3/4;overflow-wrap:anywhere}.stamp{font:11px var(--mono);color:var(--muted)}
+#follow{font-size:12px;color:var(--accent);font-weight:550;min-height:26px}.auto{margin:0 12px;padding:9px 5px 12px;border-top:1px solid var(--line)}
+#fields{padding:0 18px 13px}.section{padding-top:14px}.label{font-size:13px;font-weight:620;display:flex;align-items:center;gap:7px}.label i{color:var(--accent);font:16px var(--mono);font-weight:600}.section+.section{border-top:1px solid var(--line);margin-top:6px}.section>.between{margin-bottom:6px;flex-wrap:wrap;gap:3px 12px}
+summary{list-style:none;border-radius:6px;overflow-wrap:anywhere}summary::-webkit-details-marker{display:none}
+summary:before{content:"";display:inline-block;width:6px;height:6px;border-right:1.6px solid var(--muted);border-bottom:1.6px solid var(--muted);transform:rotate(-45deg);margin-right:4px;flex:none}
+details[open]>summary:before{transform:rotate(45deg);translate:0 -2px}
+.field>summary{display:flex;align-items:center;gap:9px;padding:8px 7px}.key{font:13px var(--mono);font-weight:550;color:var(--code);min-width:95px}
+.hint{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+pre{color:var(--code);background:var(--soft);padding:12px 15px;border-radius:8px;overflow-wrap:anywhere;white-space:pre-wrap;line-height:1.6;font-size:12px;margin:2px 0 7px}
+.nested{padding-left:17px}.value{font-family:var(--mono);font-size:12px;color:var(--method)}/* 保留代码与换行，回答过长时在框内滚动。 */
+#answer{padding:10px 13px;background:var(--wash);border-radius:8px;line-height:1.8;margin:7px 0;overflow-wrap:anywhere}
+.dot{height:7px;width:7px;background:currentColor;border-radius:50%;display:inline-block;flex-shrink:0}.playing .dot{animation:pulse 1s ease-in-out infinite}.dim{color:var(--muted);background:var(--soft)}
+#waiting{padding:16px 5px 9px;color:var(--muted);font-size:13px}#empty{padding:42px 16px;text-align:center;color:var(--muted)}
+#events>summary{padding:14px 17px;display:flex;align-items:center;gap:12px}.right{margin-left:auto}
+#frames{padding:0 15px 10px}#frames>details{border-top:1px solid var(--line)}#frames summary{display:grid;grid-template-columns:8px 62px 106px minmax(0,1fr);align-items:center;gap:9px;padding:8px 6px;font-size:12px;color:var(--muted)}
+#frames .time{font:12px var(--mono)}#frames code{color:var(--method);font-size:12px}.footer{font-size:12px;color:var(--muted);text-align:center;padding:17px 0 0}
+@media(max-width:780px){.wrap{width:94%}.grid{display:block}.grid aside{margin-bottom:12px}#steps{flex-direction:row;flex-wrap:wrap;gap:6px}.step{flex:1;min-width:96px;display:flex;flex-wrap:wrap;gap:6px;padding:8px}.step .small,.step .stamp{display:none}.step .num{width:23px;height:23px;border-radius:6px;font-size:11px}.step b{font-size:12px}.auto{padding:4px 2px}.title p{font-size:12px}.bar{height:55px}main.wrap{padding:16px 0}.heading{min-height:44px;padding:10px 14px}.terminal{padding:13px 15px}.lesson,.sep{display:none}}
+@media(max-width:475px){.wrap{width:95%}.title{align-items:flex-start}h1{font-size:19px}.mono{font-size:12px}.step{min-width:78px;text-align:center;padding:6px 4px;justify-content:center}.step .num{display:none}#fields{padding:0 10px 10px}.bar .tag{font-size:11px}.field>summary{min-height:40px}.key{min-width:78px;font-size:12px}.terminal .caption{font-size:11px}#frames summary{grid-template-columns:8px 52px 91px minmax(0,1fr);gap:6px}#frames{padding:0 7px}.termline{gap:6px}.termline .leading{min-width:36px}.hint{font-size:12px}.brand{font-size:15px}}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#10181e;--paper:#18232c;--ink:#e6edf0;--muted:#a2b7c5;--line:#30414b;--soft:#1f303c;--wash:#183f3a;--accent:#7ae4be;--code:#a8d8f4;--method:#c8b6fa}.terminal{background:#091419}.step[aria-pressed=true]{border-color:#367b6d}}
+@media(prefers-reduced-motion:reduce){.cursor:after,.playing .dot{animation:none}}
+
+select{display:block;max-width:100%;width:min(320px,35vw);color:var(--ink);background:var(--paper);padding:8px 12px;border:1px solid var(--line);border-radius:9px;text-overflow:ellipsis}
+select:disabled{cursor:default}
+#question,#termout,#answer{white-space:pre-wrap;min-width:0;overflow:auto;scrollbar-gutter:stable;overflow-wrap:anywhere}
+#question{max-height:4.7em}#termout{max-height:6.8em}#answer{max-height:42vh}
+#steps{max-height:49vh;overflow:auto}#steps:empty{padding:0}
+.step{flex-shrink:0}.step b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#msg{overflow-wrap:anywhere}#follow{white-space:nowrap}
+#model,.value{overflow-wrap:anywhere}.key{max-width:54%;overflow-wrap:anywhere}
+#reasoning pre,details pre{max-height:52vh;overflow:auto;white-space:pre-wrap}
+.tool+.tool{border-top:1px dashed var(--line);margin-top:8px;padding-top:8px}
+.tool .between{flex-wrap:wrap;gap:5px;overflow-wrap:anywhere;padding:3px 0}
+.warning{color:#a52d28;background:#fff1ed;border-radius:7px;padding:7px 10px;overflow-wrap:anywhere;white-space:pre-wrap}
+#termout.warning{color:#ffbbb7;background:none;padding:0}
+#more{display:block;margin:8px auto 15px;color:var(--accent);font-size:13px}
+@media(min-width:781px){aside.panel{position:sticky;top:16px;align-self:start}}
+@media(max-width:780px){.title{flex-direction:column;align-items:stretch}select{width:100%}#steps{max-height:23vh}.step b{max-width:100%}}
+@media(prefers-color-scheme:dark){.warning{color:#ffbdba;background:#482b2a}}
+</style>
+</head>
+<body>
+<header class="bar">
+<div class="wrap between">
+  <div class="flex"><div class="mark"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 13q4-12 9-3t9-2M3 19q4-12 9-3t9-2"/></svg></div><span class="brand">NamiAgent</span><span class="sep"></span><span class="lesson">第 2 课 · 工具调用</span></div>
+  <span id="badge" class="tag"><i class="dot"></i><span id="connection">本地 SSE</span></span>
+</div>
+</header>
+<main class="wrap">
+  <div class="title between">
+    <div><h1>实时调用</h1><p>在终端输入问题。选择调用或展开字段后，详情会停留在当前调用。</p></div>
+    <select id="turns" aria-label="选择对话轮次" disabled><option>等待第一个问题</option></select>
+  </div>
+  <section class="terminal" aria-label="本轮对话">
+    <div class="caption between"><span>❯_ &nbsp;终端 · l02-tools</span><span id="elapsed"></span></div>
+    <div class="termline"><span class="leading prompt">你 &gt;</span><span id="question">请在终端输入问题</span></div>
+    <div class="termline"><span class="leading prompt" id="lead">状态</span><span id="termout">等待连接…</span></div>
+  </section>
+  <div class="grid">
+    <aside class="panel">
+      <div class="heading between"><h2>调用过程</h2><span id="count">0 次</span></div>
+      <div id="steps"></div>
+      <div class="auto between"><span id="msg" class="small">正在跟随最新调用</span><button id="follow" hidden>跟随最新调用 ↓</button></div>
+    </aside>
+    <section class="panel">
+      <div class="heading between"><h2 id="heading">调用详情</h2><span class="tag" id="stage">等待中</span></div>
+      <div id="empty">等待第一条请求</div>
+      <div id="fields" hidden></div>
+    </section>
+  </div>
+  <details class="panel" id="events">
+    <summary><h2>SSE 事件记录</h2><span class="right small" id="received">本轮 0 条</span></summary>
+    <div id="frames"></div>
+    <button id="more" hidden>更多事件</button>
+  </details>
+  <p class="footer">本机只读 · 仅显示当前终端会话的近期记录 · 终端退出后连接结束</p>
+</main>
+<script>
+'use strict';
+
+const $ = id => document.getElementById(id);
+function node(tag, cls = '', text) {
+  const el = document.createElement(tag);
+  el.className = cls;
+  if (text != null) el.textContent = text;
+  return el;
+}
+function put(id, value) {
+  if ($(id).textContent !== value) $(id).textContent = value;
+}
+const json = value => JSON.stringify(value, null, 2);
+const brief = value => String(value ?? '').slice(0, 120).replace(/\s+/g, ' ').trim();
+const names = calls => calls.map(c => c.function?.name || c.name).join('、');
+const elapsed = (start, end = Date.now()) => (Math.max(0, end - start) / 1000).toFixed(1) + ' s';
+
+// 所有来自终端、工具和模型的数据都作为纯文本展示。
+function field(key, hint, value) {
+  const row = node('details', 'field');
+  const summary = node('summary');
+  summary.append(node('span', 'key', key), node('span', 'hint', hint));
+  row.append(summary);
+  // 只在首次展开时创建下一级内容，避免为折叠的历史记录重复排版。
+  row.ontoggle = () => {
+    if (!row.open || row.childElementCount > 1) return;
+    row.append(typeof value === 'function' ? value() :
+      node('pre', '', typeof value === 'string' ? value : json(value)));
+  };
+  return row;
+}
+function list(items, row) {
+  const box = node('div', 'nested');
+  items.forEach((item, i) => box.append(row(item, i)));
+  return box;
+}
+function section(arrow, title, label = '') {
+  const box = node('section', 'section');
+  const head = node('div', 'between');
+  const name = node('div', 'label');
+  name.append(node('i', '', arrow), title);
+  head.append(name, node('span', 'small mono', label));
+  box.append(head);
+  return box;
+}
+function requestView({model, messages = [], tools = []}) {
+  const box = section('↑', '模型请求', model);
+  box.append(field('messages', messages.length + ' 条消息', () =>
+    list(messages, (m, i) => field((i + 1) + ' · ' + m.role,
+      brief(m.content) || names(m.tool_calls || []) || m.tool_call_id, m))));
+  box.append(field('tools', tools.length + ' 个可用工具', () =>
+    list(tools, t => field(t.function.name, brief(t.function.description), t))));
+  return box;
+}
+
+const historyByTurn = new Map();
+const encoder = new TextEncoder();
+let size = 0, lastId = 0, latest, pinned, shown, selected, updateDetails;
+let pending = false;
+function repaint() {
+  if (pending) return;
+  pending = true;
+  requestAnimationFrame(() => { pending = false; render(); });
+}
+// 只淘汰整轮，正在接收或固定查看的轮次始终保留。
+function trimHistory() {
+  for (const turn of historyByTurn.values()) {
+    if (historyByTurn.size <= 10 && size <= 8 * 1024 * 1024) break;
+    if (turn === latest || turn === pinned?.turn) continue;
+    historyByTurn.delete(turn.id);
+    size -= turn.size;
+    turn.option.remove();
+  }
+}
+function receive(ev, id, bytes) {
+  if (ev.type === 'reset') {
+    historyByTurn.clear();
+    size = lastId = 0;
+    pinned = latest = null;
+    $('turns').replaceChildren();
+    repaint();
+    return;
+  }
+  if (id && id <= lastId) return;
+  lastId = id;
+  if (ev.type === 'turn_start') {
+    const option = node('option', '', '第 ' + ev.turn + ' 轮 · ' + brief(ev.text));
+    option.value = ev.turn;
+    if (!latest) $('turns').replaceChildren();
+    $('turns').append(option);
+    latest = {id: ev.turn, text: ev.text, at: ev.at, steps: [], events: [], size: 0, option};
+    historyByTurn.set(ev.turn, latest);
+  }
+  const turn = historyByTurn.get(ev.turn);
+  if (!turn) return;
+  turn.events.push({ev, id});
+  turn.size += bytes;
+  size += bytes;
+  trimHistory();
+  if (ev.type === 'request') {
+    turn.steps.push({id: ev.step, body: ev.body, at: ev.at, text: '', thought: '', parts: 0, tools: new Map()});
+  }
+  const step = turn.steps.at(-1);
+  switch (ev.type) {
+    case 'delta':
+      step.text += ev.text;
+      step.parts++;
+      break;
+    case 'reasoning':
+      step.thought += ev.text;
+      break;
+    case 'response':
+      step.response = ev;
+      step.text = ev.message.content ?? step.text;
+      step.thought = ev.message.reasoning_content ?? step.thought;
+      if (!ev.message.tool_calls?.length) step.end = ev.at;
+      break;
+    case 'tool_start':
+      step.tools.set(ev.id, {name: ev.name, args: ev.args});
+      break;
+    case 'tool_result': {
+      const tool = step.tools.get(ev.id);
+      tool.result = ev.result;
+      tool.failed = /^Error:|^\[exit [1-9]\d*\]/.test(ev.result);
+      if ([...step.tools.values()].filter(t => t.result != null).length >= step.response.message.tool_calls.length) {
+        step.end = ev.at;
+      }
+      break;
+    }
+    case 'error':
+      turn.error = ev.text;
+      if (step) { step.error = ev.text; step.end = ev.at; }
+      turn.end = ev.at;
+      break;
+    case 'done':
+      turn.answer = ev.text;
+      turn.end = ev.at;
+      if (step) step.end ??= ev.at;
+      break;
+  }
+  repaint();
+}
+
+function state(step) {
+  if (!step) return '等待请求';
+  if (step.error) return '调用失败';
+  if (step.end != null) {
+    return [...step.tools.values()].some(t => t.failed) ? '工具报错' : '已完成';
+  }
+  if (step.response) return '执行工具';
+  if (step.text) return '生成中';
+  return step.thought ? '思考中' : '等待模型';
+}
+function displayText(el, value, streaming) {
+  el.classList.toggle('cursor', streaming);
+  if (el.textContent === value) return;
+  el.textContent = value;
+  if (!pinned) el.scrollTop = el.scrollHeight;
+}
+
+// 选中另一条请求时才重建详情。新片段只更新文字，保留打开的字段和滚动位置。
+function stepView(step) {
+  const response = section('↓', '模型响应');
+  const label = response.querySelector('.mono');
+  const waiting = node('p', 'muted', '等待模型响应…');
+  const answer = node('div');
+  answer.id = 'answer';
+  const reasoning = field('reasoning_content', '', () => node('pre', '', step.thought));
+  const error = node('div', 'warning');
+  response.append(waiting, reasoning, answer);
+  const tools = section('↳', '工具执行');
+  $('fields').replaceChildren(requestView(step.body), response, tools, error);
+  let reported = false;
+  const blocks = new Map();
+  return () => {
+    const r = step.response;
+    waiting.hidden = !!(step.error || r || step.text || step.thought);
+    error.hidden = !step.error;
+    if (step.error) error.textContent = step.error;
+    answer.hidden = !step.text;
+    displayText(answer, step.text, !r && !step.error && !!step.text);
+    reasoning.hidden = !step.thought;
+    if (step.thought) {
+      reasoning.querySelector('.hint').textContent = step.thought.length + ' 字符';
+      const pre = reasoning.querySelector('pre');
+      if (pre) displayText(pre, step.thought, false);
+    }
+    if (!r) {
+      label.textContent = step.parts ? '已收到 ' + step.parts + ' 个片段' : '';
+    } else if (!reported) {
+      reported = true;
+      label.textContent = ['HTTP ' + r.status, r.finish_reason].filter(Boolean).join(' · ');
+      const calls = r.message.tool_calls;
+      if (calls?.length) response.append(field('tool_calls', names(calls), calls));
+      if (r.usage) {
+        const u = r.usage;
+        const hint = u.prompt_tokens != null && u.completion_tokens != null ?
+          '输入 ' + u.prompt_tokens + ' · 输出 ' + u.completion_tokens + ' tokens' : '用量详情';
+        response.append(field('usage', hint, u));
+      }
+    }
+    tools.hidden = !step.tools.size;
+    for (const [id, tool] of step.tools) {
+      if (!blocks.has(id)) {
+        const block = node('div', 'tool');
+        const header = node('div', 'between');
+        header.append(node('span', 'value', tool.name), node('span', 'small', id));
+        const args = tool.args;
+        const preview = typeof args === 'string' ? args : Object.values(args).map(brief).join(' · ');
+        block.append(header, field('arguments', brief(preview), args), node('p', 'small', '工具执行中…'));
+        blocks.set(id, block);
+        tools.append(block);
+      }
+      const block = blocks.get(id);
+      if (tool.result != null && block.lastChild.tagName === 'P') {
+        const result = field('result', brief(tool.result) || '空结果', tool.result);
+        if (tool.failed) result.classList.add('warning');
+        block.lastChild.replaceWith(result);
+      }
+    }
+  };
+}
+
+function choose(turn, step) {
+  pinned = {turn, step};
+  repaint();
+}
+function updateSteps(turn, step) {
+  const steps = $('steps');
+  put('count', turn.steps.length + ' 次');
+  for (const [i, item] of turn.steps.entries()) {
+    let button = steps.children[i];
+    if (!button) {
+      button = node('button', 'step');
+      button.append(node('span', 'num', String(item.id).padStart(2, '0')),
+        node('b'), node('span', 'stamp'), node('span', 'small'));
+      button.onclick = () => choose(turn, item);
+      steps.append(button);
+    }
+    button.setAttribute('aria-pressed', String(item === step));
+    const calls = item.response?.message.tool_calls;
+    const title = calls?.length ? names(calls) : item.response ? '生成回答' : state(item);
+    button.children[1].textContent = title;
+    button.children[3].textContent = item.body.messages.length + ' 条消息 · ' + state(item);
+  }
+  if (!pinned) steps.scrollTop = steps.scrollHeight;
+}
+
+const PAGE = 80;
+let limit;
+function showEvents(turn) {
+  const frames = $('frames');
+  put('received', '本轮 ' + turn.events.length + ' 条');
+  if (!$('events').open) return;
+  while (frames.childElementCount < Math.min(turn.events.length, limit)) {
+    const {ev, id} = turn.events[frames.childElementCount];
+    const row = field(ev.type, '', ev);
+    const summary = row.querySelector('summary');
+    const label = ev.name || ev.finish_reason || ev.body?.model || brief(ev.text);
+    summary.replaceChildren(node('span', 'time', elapsed(turn.at, ev.at)), node('code', '', ev.type),
+      node('span', 'hint', '#' + id + (ev.step ? ' · 调用 ' + ev.step : '') + (label ? ' · ' + label : '')));
+    frames.append(row);
+  }
+  $('more').hidden = frames.childElementCount >= turn.events.length;
+}
+function tick() {
+  if (!shown) return;
+  put('elapsed', elapsed(shown.at, shown.end));
+  for (const [i, button] of Array.from($('steps').children).entries()) {
+    const step = shown.steps[i];
+    button.querySelector('.stamp').textContent = elapsed(step.at, step.end);
+  }
+}
+function render() {
+  const turn = pinned?.turn ?? latest;
+  const step = pinned?.step ?? turn?.steps.at(-1);
+  if (shown !== turn) {
+    shown = turn;
+    $('steps').replaceChildren();
+    $('frames').replaceChildren();
+    limit = PAGE;
+    put('question', turn?.text ?? '请在终端输入问题');
+    $('question').scrollTop = 0;
+  }
+  if (selected !== step) {
+    selected = step;
+    $('fields').replaceChildren();
+    updateDetails = step ? stepView(step) : null;
+  }
+  $('turns').disabled = !turn;
+  $('follow').hidden = !pinned;
+  put('msg', !pinned ? '正在跟随最新调用' :
+    latest === turn && step === turn.steps.at(-1) ? '已固定当前调用' : '最新 · 第 ' + latest.id + ' 轮');
+  $('empty').hidden = !!step;
+  $('fields').hidden = !step;
+  put('empty', turn?.error || (turn ? '等待模型请求' : '等待第一条请求'));
+  put('heading', step ? '第 ' + step.id + ' 次调用' : '调用详情');
+  put('stage', step ? state(step) : turn?.error ? '调用失败' : '等待中');
+  $('stage').classList.toggle('warning', !!(step?.error || turn?.error && !step));
+  if (!turn) {
+    if (!$('turns').options.length) $('turns').append(node('option', '', '等待第一个问题'));
+    put('lead', '状态');
+    put('termout', '等待终端输入…');
+    put('count', '0 次');
+    put('received', '本轮 0 条');
+    put('elapsed', '');
+    return;
+  }
+  $('turns').value = turn.id;
+  const last = turn.steps.at(-1);
+  const text = turn.answer ?? last?.text;
+  const runningTool = last && [...last.tools.values()].find(tool => tool.result == null);
+  const progress = runningTool ? '正在执行 ' + runningTool.name : state(last);
+  put('lead', turn.error ? '错误' : text ? '回答' : '状态');
+  $('termout').classList.toggle('warning', !!turn.error);
+  $('termout').classList.toggle('final', !!text);
+  displayText($('termout'), turn.error || text || progress, !!text && !last?.response && !turn.end);
+  updateSteps(turn, step);
+  updateDetails?.();
+  showEvents(turn);
+  tick();
+}
+
+$('turns').onchange = () => {
+  const turn = historyByTurn.get(Number($('turns').value));
+  if (turn) choose(turn, turn.steps.at(-1));
+};
+$('follow').onclick = () => { pinned = null; trimHistory(); repaint(); };
+document.addEventListener('click', e => {
+  if (shown && !pinned && e.target.closest('summary')) choose(shown, selected);
+});
+$('events').ontoggle = repaint;
+$('more').onclick = () => { limit += PAGE; repaint(); };
+setInterval(() => { if (!shown?.end) tick(); }, 400);
+
+function connection(text, active) {
+  put('connection', text);
+  $('badge').className = 'tag ' + (active ? 'playing' : 'dim');
+}
+connection('SSE · 连接中', false);
+// EventSource 会携带 Last-Event-ID 重连。done 和 error 只结束当前轮。
+const source = new EventSource('events');
+source.onopen = () => { connection('SSE · 已连接', true); repaint(); };
+source.onmessage = e => receive(JSON.parse(e.data), Number(e.lastEventId), encoder.encode(e.data).length);
+source.onerror = () => connection(source.readyState === EventSource.CLOSED ? '连接已关闭' : '连接中断 · 重连中', false);
+</script>
+</body>
+</html>
