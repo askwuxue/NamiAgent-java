@@ -27,9 +27,9 @@ import tools.jackson.databind.node.ObjectNode;
  * NamiAgent 第 1 课：最小 Agent（对应 lessons/lesson-01/agent.py）。
  *
  * 运行方式：
- *   ./mvnw -pl l01-minimal-loop -am compile exec:java -Dexec.args="在当前目录创建 hello.txt，写入你好，再读取它"
- * ./mvnw -pl l01-minimal-loop -am compile exec:java -Dexec.args="读取MinimalAgent.java，用三句话总结这个程序"
- *   ./mvnw -pl l01-minimal-loop -am compile exec:java -Dexec.args="写一个 fib.java，并运行测试 fib(10)"
+ *   LANG=zh_CN.UTF-8 rlwrap -A ./mvnw -pl l01-minimal-loop -am compile exec:java -Dexec.args="在当前目录创建 hello.txt，写入你好，再读取它"
+ *   LANG=zh_CN.UTF-8 rlwrap -A ./mvnw -pl l01-minimal-loop -am compile exec:java -Dexec.args="读取MinimalAgent.java，用三句话总结这个程序"
+ *   LANG=zh_CN.UTF-8 rlwrap -A ./mvnw -pl l01-minimal-loop -am compile exec:java -Dexec.args="写一个 fib.java，并运行测试 fib(10)"
  */
 public final class MinimalAgent {
 
@@ -52,7 +52,7 @@ public final class MinimalAgent {
 
     public static void main(String[] args) {
         if (args.length < 1 || args[0].isBlank()) {
-            System.err.println("用法：./mvnw -pl l01-minimal-loop -am compile exec:java -Dexec.args=\"你的任务\"");
+            System.err.println("用法：LANG=zh_CN.UTF-8 rlwrap -A ./mvnw -pl l01-minimal-loop -am compile exec:java -Dexec.args=\"你的任务\"");
             System.exit(1);
         }
         run(args[0]);

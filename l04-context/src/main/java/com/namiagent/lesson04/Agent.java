@@ -30,7 +30,7 @@ import tools.jackson.databind.node.ObjectNode;
  *
  * <p>运行方式（工作区默认是启动目录，可用环境变量 NAMI_WORKSPACE 指定；
  * 状态目录默认 ~/.nami-agent，可用环境变量 NAMI_STATE_DIR 覆盖）：
- * <pre>  ./mvnw -pl l04-context -am compile exec:java</pre>
+ * <pre>  LANG=zh_CN.UTF-8 rlwrap -A ./mvnw -pl l04-context -am compile exec:java</pre>
  */
 public final class Agent {
 

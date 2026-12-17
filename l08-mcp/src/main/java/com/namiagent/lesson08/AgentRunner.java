@@ -26,9 +26,9 @@ import tools.jackson.databind.node.ObjectNode;
  * 对话从哪个渠道来、答复发回哪个渠道，run 本身完全不关心。
  *
  * <p>运行终端入口：
- * <pre>  ./mvnw -pl l08-mcp -am compile exec:java</pre>
+ * <pre>  LANG=zh_CN.UTF-8 rlwrap -A ./mvnw -pl l08-mcp -am compile exec:java</pre>
  * 运行 Telegram 入口（需 TG_BOT_TOKEN 与 TG_ALLOWED_USERS）：
- * <pre>  ./mvnw -pl l08-mcp -am compile exec:java -Dexec.mainClass=com.namiagent.lesson08.TelegramBot</pre>
+ * <pre>  LANG=zh_CN.UTF-8 rlwrap -A ./mvnw -pl l08-mcp -am compile exec:java -Dexec.mainClass=com.namiagent.lesson08.TelegramBot</pre>
  */
 public final class AgentRunner {
 

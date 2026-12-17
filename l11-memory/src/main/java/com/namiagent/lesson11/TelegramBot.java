@@ -28,7 +28,7 @@ import java.util.stream.Stream;
  * </ol>
  *
  * <p>运行（需 TG_BOT_TOKEN 与 TG_ALLOWED_USERS，还同终端版需要 API_KEY 等）：
- * <pre>  ./mvnw -pl l11-memory -am compile exec:java -Dexec.mainClass=com.namiagent.lesson11.TelegramBot</pre>
+ * <pre>  LANG=zh_CN.UTF-8 rlwrap -A ./mvnw -pl l11-memory -am compile exec:java -Dexec.mainClass=com.namiagent.lesson11.TelegramBot</pre>
  */
 public final class TelegramBot {
 

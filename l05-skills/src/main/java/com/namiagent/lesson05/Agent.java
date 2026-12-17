@@ -32,7 +32,7 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>运行方式（工作区默认是启动目录，可用环境变量 NAMI_WORKSPACE 指定；技能放
  * 工作区 skills/&lt;名字&gt;/SKILL.md，项目说明放工作区 AGENTS.md；会话存
  * NAMI_STATE_DIR，默认 ~/.nami-agent）：
- * <pre>  ./mvnw -pl l05-skills -am compile exec:java</pre>
+ * <pre>  LANG=zh_CN.UTF-8 rlwrap -A ./mvnw -pl l05-skills -am compile exec:java</pre>
  */
 public final class Agent {
 

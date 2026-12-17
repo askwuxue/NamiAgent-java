@@ -82,7 +82,7 @@
         <pluginManagement>
             <plugins>
                 <!--
-                  命令行运行入口：./mvnw -pl <模块> -am compile exec:java
+                  命令行运行入口：LANG=zh_CN.UTF-8 rlwrap -A ./mvnw -pl <模块> -am compile exec:java
                   根级默认跳过，有 main 入口的子模块在自己的 pom.xml 里设 skip=false 并指定 exec.mainClass
                 -->
                 <plugin>

@@ -22,7 +22,7 @@ import tools.jackson.databind.node.ObjectNode;
  * NamiAgent 第 3 课：工具执行前先过权限检查（对应 lessons/lesson-03/agent.py）。
  *
  * 运行方式（工作区默认是启动目录，可用环境变量 NAMI_WORKSPACE 指定）：
- *   ./mvnw -pl l03-permissions -am compile exec:java
+ *   LANG=zh_CN.UTF-8 rlwrap -A ./mvnw -pl l03-permissions -am compile exec:java
  */
 public final class Agent {
 

@@ -22,7 +22,7 @@ import tools.jackson.databind.node.ObjectNode;
  * NamiAgent 第 2 课：主循环不再认识任何具体工具，并升级为多轮交互式 REPL（对应 lessons/lesson-02/agent.py）。
  *
  * 运行方式（请在空目录或测试任务下体验）：
- *   ./mvnw -pl l02-tools -am compile exec:java
+ *   LANG=zh_CN.UTF-8 rlwrap -A ./mvnw -pl l02-tools -am compile exec:java
  */
 public final class Agent {
 
