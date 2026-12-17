@@ -62,9 +62,44 @@ select:disabled{cursor:default}
 @media(min-width:781px){aside.panel{position:sticky;top:16px;align-self:start}}
 @media(max-width:780px){.title{flex-direction:column;align-items:stretch}select{width:100%}#steps{max-height:23vh}.step b{max-width:100%}}
 @media(prefers-color-scheme:dark){.warning{color:#ffbdba;background:#482b2a}}
+/* 交互区独立占一行。阅读区有自己的滚动条，确认卡不会盖住底部的调用详情。 */
+body.course{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+.course #reader{overflow:auto;flex:1;min-height:0}
+#composer{background:var(--paper);border-top:1px solid var(--line);box-shadow:0 -4px 18px #172e3707;max-height:65dvh;overflow:auto}
+#composer .wrap{padding:12px 0 max(12px,env(safe-area-inset-bottom))}
+#composer button{font-weight:550;border-radius:8px;border:1px solid var(--line);padding:7px 14px;white-space:nowrap}
+#composer button:hover:not(:disabled){background:var(--wash);color:var(--accent)}
+#composer button.primary{background:#117361;border-color:#117361;color:white}
+#composer button.primary:hover:not(:disabled){background:#0c584a;color:#fff}
+#composer button:disabled{opacity:.48;cursor:default}
+#composer button#stop{border:0;color:var(--muted);padding:4px 0;font-size:12px}
+#composer button#stop:hover:not(:disabled){color:#b94738;background:none}
+.controls,.choices{flex-wrap:wrap;gap:6px 12px}.controls{margin-bottom:7px}
+#progress{font-weight:600;color:var(--accent);font-size:13px}
+#risk{font-size:12px;color:#92531d}
+#feedback{margin:5px 0;font-size:13px}
+#editor{align-items:flex-end;gap:12px}
+textarea,#note{font:inherit;min-width:0;padding:10px 13px;color:var(--ink);background:var(--soft);border-radius:10px;border:1px solid var(--line)}
+textarea{resize:vertical;flex:1;min-height:46px;max-height:20dvh;line-height:1.5}
+textarea:focus,#note:focus{outline:2px solid var(--accent);outline-offset:-1px;background:var(--paper)}
+#composer #send{display:flex;align-items:center;gap:7px;height:45px;padding:0 20px}
+#approval{border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:8px}
+#operation{color:var(--accent);overflow-wrap:anywhere}
+#preview{max-height:24dvh;overflow:auto;margin:8px 0}
+#note{flex:1;min-width:min(220px,100%);padding:7px 12px;font-size:13px}
+#clock{white-space:nowrap}.choices{justify-content:flex-end}
+@media(max-width:700px){
+  #composer .wrap{padding-top:7px}.controls,.choices{gap:5px 8px}
+  .controls .keys{display:none}#composer button{padding:7px 10px;font-size:13px}
+  #composer #send{padding:0 12px}#risk{order:3;width:100%}
+  #editor{gap:7px}textarea{font-size:16px;padding:9px}
+  #note{flex-basis:100%}.choices{justify-content:flex-start}#preview{max-height:18dvh}
+}
+@media(prefers-color-scheme:dark){#risk{color:#f2bc83}}
 </style>
 </head>
 <body>
+<div id="reader">
 <header class="bar">
 <div class="wrap between">
   <div class="flex"><div class="mark"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 13q4-12 9-3t9-2M3 19q4-12 9-3t9-2"/></svg></div><span class="brand">NamiAgent</span><span class="sep"></span><span class="lesson">模型调用</span></div>
@@ -77,7 +112,7 @@ select:disabled{cursor:default}
     <select id="turns" aria-label="选择历史记录" disabled><option>等待第一条请求</option></select>
   </div>
   <section class="terminal" aria-label="请求概览">
-    <div class="caption between"><span>❯_ &nbsp;当前请求</span><span id="elapsed"></span></div>
+    <div class="caption between"><span id="caption">❯_ &nbsp;当前请求</span><span id="elapsed"></span></div>
     <div class="termline"><span class="leading prompt">你 &gt;</span><span id="question">等待课程发起请求</span></div>
     <div class="termline"><span class="leading prompt" id="lead">状态</span><span id="termout">等待连接…</span></div>
   </section>
@@ -98,8 +133,34 @@ select:disabled{cursor:default}
     <div id="frames"></div>
     <button id="more" hidden>更多事件</button>
   </details>
-  <p class="footer">本机只读 · 仅显示当前终端会话的近期记录 · 终端退出后连接结束</p>
+  <p class="footer" id="privacy">本机只读 · 仅显示当前会话的近期记录 · 请勿分享链接</p>
 </main>
+</div>
+<section id="composer" aria-label="课程交互" hidden>
+  <div class="wrap">
+    <section id="approval" aria-label="当前待确认操作" hidden>
+      <div class="between"><h2>确认操作 · <code id="operation"></code></h2><span class="small" id="clock"></span></div>
+      <pre id="preview" tabindex="0"></pre>
+      <div class="flex choices">
+        <input id="note" aria-label="拒绝理由" placeholder="拒绝理由（可选）" autocomplete="off">
+        <button data-choice="n">拒绝</button>
+        <button data-choice="a" hidden>本次会话一直允许</button>
+        <button data-choice="y" class="primary">允许一次</button>
+      </div>
+    </section>
+    <div class="flex controls">
+      <span id="progress" role="status"></span>
+      <span id="risk" hidden></span>
+      <span class="small right keys">Enter 发送 · Shift + Enter 换行</span>
+      <button id="stop" disabled>退出课程</button>
+    </div>
+    <p id="feedback" class="warning" role="alert" hidden></p>
+    <div class="flex" id="editor">
+      <textarea rows="2" id="draft" aria-label="输入问题" autocomplete="off" placeholder="输入问题或粘贴多行代码…"></textarea>
+      <button id="send" class="primary" disabled>发送<svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M10 17V3M4 9l6-6 6 6"/></svg></button>
+    </div>
+  </div>
+</section>
 <script>
 'use strict';
 
@@ -200,7 +261,7 @@ function receive(ev, id, bytes) {
     option.value = key;
     if (!latest) $('turns').replaceChildren();
     $('turns').append(option);
-    latest = {id:key, grouped, text, at:ev.at, steps:[], events:[], size:0, option};
+    latest = {id:key, grouped, text, round:ev.round, at:ev.at, steps:[], events:[], size:0, option};
     historyByTurn.set(key, latest);
   }
   const turn = historyByTurn.get(key);
@@ -420,8 +481,10 @@ function render() {
     if (!turn || turn.grouped) $('steps').replaceChildren();
     $('frames').replaceChildren();
     limit = PAGE;
-    put('question', turn?.text ?? '等待课程发起请求');
-    $('question').scrollTop = 0;
+    if (!course) {
+      put('question', turn?.text ?? '等待课程发起请求');
+      $('question').scrollTop = 0;
+    }
   }
   if (selected !== step) {
     selected = step;
@@ -438,24 +501,27 @@ function render() {
   put('heading', step ? '第 ' + step.id + ' 次调用' : '调用详情');
   put('stage', step ? state(step) : turn?.error ? '调用失败' : '等待中');
   $('stage').classList.toggle('warning', !!(step?.error || turn?.error && !step));
+  if (course) showRound(step);
   if (!turn) {
     if (!$('turns').options.length) $('turns').append(node('option', '', '等待第一条请求'));
-    put('lead', '状态');
-    put('termout', '等待终端输入…');
+    if (!course) {
+      put('lead', '状态');
+      put('termout', '等待课程发起请求…');
+    }
     put('count', '0 次');
     put('received', '0 条');
     put('elapsed', '');
     return;
   }
   $('turns').value = turn.id;
-  const last = step;
-  const text = turn.answer && turn.answer !== last?.text && last === turn.steps.at(-1) ? turn.answer : '';
-  const runningTool = last && last.tools.find(tool => !tool.indirect && tool.result == null);
-  const progress = runningTool ? '正在执行 ' + runningTool.name : [last?.body.model, state(last)].filter(Boolean).join(' · ');
-  put('lead', turn.error ? '错误' : text ? '回答' : '状态');
-  $('termout').classList.toggle('warning', !!turn.error);
-  $('termout').classList.toggle('final', !!text);
-  displayText($('termout'), turn.error || text || progress, !!text && !last?.response && !turn.end);
+  if (!course) {
+    const text = turn.answer && turn.answer !== step?.text && step === turn.steps.at(-1) ? turn.answer : '';
+    const progress = [step?.body.model, state(step)].filter(Boolean).join(' · ');
+    put('lead', turn.error ? '错误' : text ? '回答' : '状态');
+    $('termout').classList.toggle('warning', !!turn.error);
+    $('termout').classList.toggle('final', !!text);
+    displayText($('termout'), turn.error || text || progress, false);
+  }
   updateSteps(turn, step);
   updateDetails?.();
   showEvents(turn);
@@ -478,12 +544,176 @@ function connection(text, active) {
   put('connection', text);
   $('badge').className = 'tag ' + (active ? 'playing' : 'dim');
 }
+// 课程快照是唯一可操作的状态。历史事件只用于阅读，不能替代当前的授权。
+let course, online = false, sending = false, stopped = false, edits = 0;
+const draft = $('draft');
+// 每个按钮只认识创建它时的确认项。另一页抢先决定时，按住的旧按钮无法批准下一项。
+function bindChoices(id) {
+  for (const previous of document.querySelectorAll('[data-choice]')) {
+    const button = previous.cloneNode(true);
+    previous.replaceWith(button);
+    button.onkeydown = e => { if (e.repeat) e.preventDefault(); };
+    button.onclick = e => {
+      if (e.detail > 1 || !id || course?.pending?.id !== id || button.disabled || button.hidden) return;
+      const answer = button.dataset.choice;
+      const note = answer === 'n' && !$('note').hidden ? $('note').value : '';
+      submit('confirm', {id, answer, note});
+    };
+  }
+}
+function showRound(step) {
+  const {round, text, busy, answer, error, pending} = course;
+  const live = latest?.round === round ? latest.steps.at(-1) : null;
+  const tool = live?.tools.find(t => !t.indirect && t.result == null);
+  // 正文在所属调用中逐段显示。主循环返回同一条正文时，不在概览再打印一遍。
+  const visible = step?.turn.round === round && step?.text === answer;
+  const result = visible ? '' : answer;
+  let status = round ? '本轮已完成' : '在下方输入问题，按 Enter 发送';
+  if (busy) {
+    if (pending) status = '等待确认 · ' + pending.name;
+    else if (tool) status = '正在执行 ' + tool.name;
+    else status = live && !live.end ? '调用 #' + live.requestId + ' · ' + state(live) : '正在处理…';
+  }
+  const reader = $('reader');
+  const grid = document.querySelector('.grid');
+  const before = grid.getBoundingClientRect().top;
+  put('caption', round ? '❯_  第 ' + round + ' 轮' : '❯_  课程对话');
+  if ($('question').textContent !== text) {
+    put('question', text || '等待提问');
+    $('question').scrollTop = 0;
+  }
+  put('lead', error ? '提示' : result ? '回答' : '状态');
+  $('termout').classList.toggle('warning', !!error);
+  $('termout').classList.toggle('final', !!result);
+  displayText($('termout'), [error, result].filter(Boolean).join('\n') || status, false);
+  if (pinned && reader.scrollTop && before < 0) reader.scrollTop += grid.getBoundingClientRect().top - before;
+}
+
+function notice(message = '') {
+  put('feedback', message);
+  $('feedback').hidden = !message;
+}
+function controls() {
+  if (!course) return;
+  const {busy, round, pending, lesson} = course;
+  const ready = online && !stopped && !sending;
+  $('send').disabled = $('stop').disabled = !ready || busy;
+  draft.disabled = stopped;
+  const phase = stopped ? '课程已退出' : !online ? '正在恢复连接' : sending ? '正在提交…' :
+      pending ? '等待确认' : busy ? '处理中' : course.error ? '本轮出错，可继续提问' : round ? '本轮完成' : '可以提问';
+  put('progress', '第 ' + lesson + ' 课 · ' + phase);
+  $('approval').hidden = !pending || stopped;
+  if (!pending) return;
+  const seconds = Math.max(0, Math.ceil((pending.expiresAt - Date.now()) / 1000));
+  put('clock', seconds ? '剩余 ' + seconds + ' 秒' : '确认已过期');
+  for (const button of document.querySelectorAll('[data-choice]')) {
+    button.disabled = !ready || !seconds;
+    button.hidden = button.dataset.choice === 'a' && !pending.rememberable;
+  }
+}
+function snapshot(next) {
+  if (!next.enabled || stopped || (course && next.revision < course.revision)) return;
+  if (!course) {
+    document.body.classList.add('course');
+    $('composer').hidden = false;
+    document.querySelector('.lesson').textContent = '第 ' + next.lesson + ' 课';
+    put('privacy', '本机交互 · 持有链接可提交任务和确认操作，请勿分享 · 关闭标签页不会退出课程');
+    if (next.lesson <= 2) {
+      $('risk').hidden = false;
+      put('risk', next.lesson === 2 ? '写文件和 shell 命令会直接执行，请使用隔离的练习目录。' :
+        '文件读写没有目录限制，命令逐条确认。请使用隔离的练习目录。');
+    }
+    $('note').hidden = next.lesson === 1;
+  }
+  if (next.pending?.id !== course?.pending?.id) {
+    bindChoices(next.pending?.id);
+    $('note').value = '';
+    $('preview').scrollTop = 0;
+    put('operation', next.pending?.name || '');
+    put('preview', next.pending?.detail || '');
+    $('composer').scrollTop = 0;
+  }
+  course = next;
+  online = source.readyState === EventSource.OPEN;
+  controls();
+  repaint();
+}
+async function refresh() {
+  try {
+    const res = await fetch('state', {cache:'no-store', signal:AbortSignal.timeout(5000)});
+    if (!res.ok) throw new Error();
+    snapshot(await res.json());
+  } catch {
+    // 读取失败不重发任何操作。等待 SSE 快照或再次读取当前状态。
+    if (!stopped && !online && source.readyState === EventSource.OPEN) setTimeout(refresh, 1500);
+  }
+}
+
+async function submit(route, payload) {
+  if (sending || !online || stopped) return;
+  const body = JSON.stringify(payload);
+  if (encoder.encode(body).length > 65536) {
+    notice('内容过长，请缩短后重试。每次提交的 JSON 最多 64 KiB。');
+    return;
+  }
+  const sentAt = edits;
+  sending = true;
+  notice();
+  controls();
+  try {
+    const res = await fetch(route, {
+      method:'POST', headers:{'Content-Type':'application/json','X-Nami-Inspector':'1'},
+      body, signal:AbortSignal.timeout(12000), referrerPolicy:'same-origin'
+    });
+    if (!res.ok) {
+      notice(res.status === 409 ? '当前状态已变化，操作未受理。请核对最新进度。' :
+          res.status === 413 ? '请求超过 64 KiB，请缩短后重试。' : '操作未受理，请检查内容和当前课程链接。');
+    } else if (route === 'stop') {
+      stopped = true;
+      source.close();
+      connection('课程已退出', false);
+    } else if (route === 'chat' && edits === sentAt && draft.value === payload.text) {
+      draft.value = '';
+      draft.focus({preventScroll:true});
+    }
+  } catch {
+    notice('未收到提交结果，已保留输入。请先核对本轮状态，避免重复操作。');
+  } finally {
+    sending = false;
+    // POST 响应和 SSE 可能以任意顺序到达，核对快照前不接受下一次提交。
+    online = false;
+    controls();
+    if (!stopped) await refresh();
+  }
+}
+function send() {
+  if (!course || $('send').disabled) return;
+  if (!draft.value.trim()) {
+    notice('请输入问题，不能只发送空白。');
+    return;
+  }
+  submit('chat', {text:draft.value, revision:course.revision});
+}
+draft.oninput = () => { edits++; notice(); };
+draft.onkeydown = event => {
+  if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+  event.preventDefault();
+  if (!event.repeat) send();
+};
+$('send').onclick = send;
+$('stop').onclick = () => submit('stop', {revision:course.revision});
+setInterval(() => { if (course?.pending) controls(); }, 500);
+
 connection('SSE · 连接中', false);
-// EventSource 会携带 Last-Event-ID 重连。done 和 error 只结束当前轮。
 const source = new EventSource('events');
-source.onopen = () => { connection('SSE · 已连接', true); repaint(); };
+source.onopen = () => { connection('SSE · 已连接', true); refresh(); };
+source.addEventListener('state', e => snapshot(JSON.parse(e.data)));
 source.onmessage = e => receive(JSON.parse(e.data), Number(e.lastEventId), encoder.encode(e.data).length);
-source.onerror = () => connection(source.readyState === EventSource.CLOSED ? '连接已关闭' : '连接中断 · 重连中', false);
+source.onerror = () => {
+  online = false;
+  controls();
+  connection(source.readyState === EventSource.CLOSED ? '连接已关闭' : '连接中断 · 重连中', false);
+};
 </script>
 </body>
 </html>

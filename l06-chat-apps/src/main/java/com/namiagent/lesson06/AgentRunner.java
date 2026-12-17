@@ -4,17 +4,19 @@ import com.namiagent.common.ChatMessage;
 import com.namiagent.common.ChatRequest;
 import com.namiagent.common.ChatResponse;
 import com.namiagent.common.Env;
+import com.namiagent.common.InspectorSession;
 import com.namiagent.common.Json;
 import com.namiagent.common.LlmClient;
 import com.namiagent.common.OpenAiCompatibleClient;
 import com.namiagent.common.ToolCall;
+import com.namiagent.inspector.BrowserInput;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.List;
-import java.util.Objects;
 import java.util.function.Consumer;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -133,11 +135,48 @@ public final class AgentRunner {
         return registry.execute(name, args);
     }
 
-    /** 终端 REPL 入口：与 TelegramBot 共用同一个 run 与 Session。 */
+    /** 本机入口沿用原来的 Session 和 run，输入、授权与结果交给同一个渠道。 */
     public static void main(String[] args) throws IOException {
-        LlmClient client = OpenAiCompatibleClient.fromEnv();
+        Path workspace = PermissionManager.workspaceFromEnv();
+        try (InspectorSession ui = InspectorSession.forCourse(6)) {
+            LlmClient client = ui.client();
+            if (ui.input() == null) {
+                runTerminal(workspace, client);
+                return;
+            }
+            Session session = new Session("default", workspace, Context.sessionDirFromEnv(),
+                    browserAsk(ui.input()), true);
+            ui.interact(q -> runBrowserTurn(session, q, client));
+        }
+    }
 
-        java.nio.file.Path workspace = PermissionManager.workspaceFromEnv();
+    static PermissionManager.AskHandler browserAsk(BrowserInput browser) {
+        return (name, args) -> {
+            BrowserInput.Reply reply = browser.ask(name, PermissionManager.renderCall(name, args),
+                    PermissionManager.REMEMBERABLE.contains(name));
+            return new PermissionManager.AskReply(reply.answer(), reply.note());
+        };
+    }
+
+    static String runBrowserTurn(Session session, String question, LlmClient client) throws IOException {
+        List<ChatMessage> messages = session.messages();
+        List<ChatMessage> before = List.copyOf(messages);
+        int previousTokens = session.promptTokens();
+        String answer;
+        try {
+            answer = run(session, question, client, MODEL, null, null);
+        } catch (RuntimeException failure) {
+            // 摘要压缩会重排历史，不能按旧下标截断。保留已配对的工具调用，避免重复执行。
+            List<ChatMessage> completed = ChatMessage.completedToolPrefix(messages);
+            messages.clear();
+            messages.addAll(completed.isEmpty() ? before : completed);
+            if (completed.isEmpty()) session.setPromptTokens(previousTokens);
+            throw failure;
+        }
+        return InspectorSession.save(answer, session::save);
+    }
+
+    private static void runTerminal(Path workspace, LlmClient client) throws IOException {
         // REPL 和权限确认必须共用同一个读取器（两边各自缓冲会吞掉对方的输入行）；也不要 close 它
         BufferedReader stdin = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
         PermissionManager.AskHandler terminalAsk =

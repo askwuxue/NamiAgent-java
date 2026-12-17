@@ -3,7 +3,9 @@ package com.namiagent.lesson11;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.namiagent.common.ChatMessage;
+import com.namiagent.common.ChatResponse;
 import com.namiagent.common.Json;
+import com.namiagent.common.ToolCall;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -118,5 +120,38 @@ class MemoryTest {
         String out = Memory.searchSessions("连接池 超时");
         assertThat(out).contains("old-chat · assistant", "50");
         assertThat(Memory.searchSessions("完全无关的词")).startsWith("没有找到");
+    }
+
+    @Test
+    void browserReviewsEveryMemoryChangeAndDefersReloadUntilNextSession() throws IOException {
+        List<String> previews = new ArrayList<>();
+        Session current = new Session("default", workspace, sessionDir, (name, args) -> {
+            assertThat(name).isEqualTo("remember");
+            previews.add(PermissionManager.renderCall(name, args));
+            return new PermissionManager.AskReply(previews.size() == 1 ? "y" : "n", "");
+        }, true);
+        var calls = List.of(
+                ToolCall.function("add", "remember", "{\"action\":\"add\",\"text\":\"喜欢绿色\"}"),
+                ToolCall.function("replace", "remember",
+                        "{\"action\":\"replace\",\"old\":\"绿色\",\"text\":\"喜欢红色\"}"),
+                ToolCall.function("remove", "remember", "{\"action\":\"remove\",\"old\":\"绿色\"}"));
+        String answer = AgentRunner.runBrowserTurn(current, "测试记忆", request -> {
+            if (request.messages().size() == 2) {
+                return new ChatResponse(ChatMessage.assistant(null, null, calls), null);
+            }
+            assertThat(request.messages().get(3).content()).contains("已更新");
+            assertThat(request.messages().get(4).content()).contains("权限拒绝");
+            assertThat(request.messages().get(5).content()).contains("权限拒绝");
+            return new ChatResponse(ChatMessage.assistant("完成"), null);
+        });
+        assertThat(answer).isEqualTo("完成");
+        assertThat(previews).hasSize(3);
+        assertThat(previews.get(0)).contains("add", "喜欢绿色");
+        assertThat(previews.get(1)).contains("replace", "绿色", "喜欢红色");
+        assertThat(previews.get(2)).contains("remove", "绿色");
+        assertThat(Memory.loadEntries()).containsExactly("喜欢绿色");
+        assertThat(current.messages().getFirst().content()).doesNotContain("喜欢绿色");
+        var restored = new Session("default", workspace, sessionDir, NO, true);
+        assertThat(restored.messages().getFirst().content()).contains("喜欢绿色").doesNotContain("喜欢红色");
     }
 }

@@ -45,6 +45,24 @@ public record ChatMessage(
         return toolCalls != null && !toolCalls.isEmpty();
     }
 
+    /**
+     * 本轮最后一组完整工具调用为止的消息快照。没有完整组则返回空列表。
+     * 各课按 tool_calls 原顺序写入结果。遇到半组时向前找，不能跨过当前用户问题。
+     */
+    public static List<ChatMessage> completedToolPrefix(List<ChatMessage> messages) {
+        int end = messages.size();
+        while (end > 0) {
+            int start = end - 1;
+            while (start >= 0 && "tool".equals(messages.get(start).role())) start--;
+            if (start < 0 || !messages.get(start).hasToolCalls()) break;
+            List<String> requested = messages.get(start).toolCalls().stream().map(ToolCall::id).toList();
+            List<String> returned = messages.subList(start + 1, end).stream().map(ChatMessage::toolCallId).toList();
+            if (requested.equals(returned)) return List.copyOf(messages.subList(0, end));
+            end = start;
+        }
+        return List.of();
+    }
+
     /** 返回仅替换了 content 的新消息（供第 4 课清理旧工具结果、第 10 课折叠旧版计划使用）。 */
     public ChatMessage withContent(String newContent) {
         return new ChatMessage(role, newContent, reasoningContent, toolCalls, toolCallId);

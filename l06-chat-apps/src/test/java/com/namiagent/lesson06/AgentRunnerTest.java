@@ -1,6 +1,7 @@
 package com.namiagent.lesson06;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.namiagent.common.ChatMessage;
 import com.namiagent.common.ChatRequest;
@@ -147,5 +148,20 @@ class AgentRunnerTest {
         assertThat(reorg.get(reorg.size() - 1)).isEqualTo(ChatMessage.user("新任务"));
         // messages 本体被原地替换（末尾再追加本次的最终回答）
         assertThat(s.messages().subList(0, reorg.size())).isEqualTo(reorg);
+    }
+
+    @Test
+    void browserTurnSavesTheMainSessionOnlyAfterSuccess() throws IOException {
+        Session s = session("default", true);
+        var captured = new ArrayList<ChatRequest>();
+        var client = scripted(List.of(ChatMessage.assistant("答复一"), ChatMessage.assistant("答复二")), captured);
+        assertThat(AgentRunner.runBrowserTurn(s, "一", client)).isEqualTo("答复一");
+        assertThatThrownBy(() -> AgentRunner.runBrowserTurn(s, "断流", request -> {
+            throw new IllegalStateException("中断");
+        })).hasMessage("中断");
+        assertThat(AgentRunner.runBrowserTurn(s, "二", client)).isEqualTo("答复二");
+        assertThat(captured.getLast().messages()).extracting(ChatMessage::content)
+                .contains("一", "答复一", "二").doesNotContain("断流");
+        assertThat(session("default", true).messages()).isEqualTo(s.messages());
     }
 }

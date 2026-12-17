@@ -1,6 +1,7 @@
 package com.namiagent.lesson04;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.namiagent.common.ChatMessage;
 import com.namiagent.common.ChatRequest;
@@ -306,5 +307,53 @@ class ContextAgentTest {
                 .contains("第一问", "第一轮回答", "第二问");
         // 软限不删 user / assistant 消息，只是清理 tool 结果
         assertThat(captured.get(1).messages()).hasSize(4);
+    }
+
+    @Test
+    void browserFailureAfterCompactionRestoresSafeHistoryWithoutRepeatingTools() throws IOException {
+        List<ChatMessage> messages = Agent.newSession();
+        for (int i = 0; i < 4; i++) appendFakeTurn(messages, i);
+        var before = List.copyOf(messages);
+        var usage = new Agent.TokenUsage();
+        usage.setPromptTokens(25000);
+        var permissions = autoAllow();
+        var tools = registry();
+        var captured = new ArrayList<ChatRequest>();
+        var replies = new ArrayDeque<ChatMessage>();
+        LlmClient client = request -> {
+            captured.add(request);
+            if (request.tools() == null) {
+                return new ChatResponse(ChatMessage.assistant("摘要"), new Usage(120, 30));
+            }
+            if (replies.isEmpty()) throw new IllegalStateException("断流");
+            return new ChatResponse(replies.removeFirst(), new Usage(120, 30));
+        };
+
+        // 压缩成功但第一步就断流，连摘要也一并撤回。
+        assertThatThrownBy(() -> Agent.runBrowserTurn("未完成", messages, client, tools, permissions,
+                usage, sessionDir)).hasMessage("断流");
+        assertThat(captured.get(1).messages().get(1).content()).contains("摘要");
+        assertThat(messages).isEqualTo(before);
+        assertThat(usage.promptTokens()).isEqualTo(25000);
+
+        // 本次压缩后写入成功，第二步才断流。已完成的一对调用和结果必须保留。
+        replies.add(ChatMessage.assistant(null, null, List.of(ToolCall.function("done", "write_file",
+                "{\"path\":\"ok.txt\",\"content\":\"已执行\"}"))));
+        assertThatThrownBy(() -> Agent.runBrowserTurn("写入", messages, client, tools, permissions,
+                usage, sessionDir)).hasMessage("断流");
+        assertThat(messages.getLast().toolCallId()).isEqualTo("done");
+        assertThat(messages.get(1).content()).contains("摘要");
+        assertThat(Files.readString(tempDir.resolve("ok.txt"))).isEqualTo("已执行");
+        Files.writeString(tempDir.resolve("ok.txt"), "之后手工修改");
+
+        replies.add(ChatMessage.assistant("只继续对话"));
+        assertThat(Agent.runBrowserTurn("追问", messages, client, tools, permissions, usage, sessionDir))
+                .isEqualTo("只继续对话");
+        assertThat(Files.readString(tempDir.resolve("ok.txt"))).isEqualTo("之后手工修改");
+        assertThat(captured).hasSize(6);
+        var sent = captured.getLast().messages();
+        checkPairing(sent);
+        assertThat(sent).extracting(ChatMessage::content).doesNotContain("未完成").contains("写入", "追问");
+        assertThat(Context.loadSession(sessionDir, "default").orElseThrow()).isEqualTo(messages);
     }
 }

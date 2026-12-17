@@ -185,4 +185,16 @@ class PlanningTest {
         }, null);
         assertThat(tempDir.resolve("sub-plan.txt")).doesNotExist();
     }
+
+    @Test
+    void browserRecognizesIndentedPlanButPreservesOrdinaryMultilineInput() throws IOException {
+        var current = session("plan");
+        var client = scripted(List.of(ChatMessage.assistant("先读"), ChatMessage.assistant("继续")), null);
+        AgentRunner.runBrowserTurn(current, "  /plan 调查\n", client);
+        assertThat(current.messages().get(1).content()).isEqualTo(Planning.PLAN_MODE_PREFIX + "调查");
+        assertThat(current.perms().mode()).isEqualTo("plan");
+        String text = "    一行代码\n      第二行  ";
+        AgentRunner.runBrowserTurn(current, text, client);
+        assertThat(current.messages()).contains(ChatMessage.user(text));
+    }
 }

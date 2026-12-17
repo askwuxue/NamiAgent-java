@@ -24,6 +24,29 @@ class LiveOutputTest {
     private final LiveOutput output = new LiveOutput(out, false, events::add);
 
     @Test
+    void browserTagsLongTextWithoutPrintingItOrRepeatingTheTerminalEvent() {
+        var web = LiveOutput.browser(events::add);
+        String answer = "多行中文回答\n".repeat(300);
+        PrintStream original = System.out;
+        try {
+            System.setOut(out);
+            web.accept(LiveOutput.event("turn_start").put("text", "问题"));
+            web.onModelEvent(LiveOutput.event("request").put("requestId", 77));
+            web.onModelEvent(LiveOutput.event("delta").put("text", answer));
+            web.onModelEvent(LiveOutput.event("response"));
+            web.accept(LiveOutput.event("done").put("text", answer));
+        } finally {
+            System.setOut(original);
+        }
+        assertThat(bytes.size()).isZero();
+        assertThat(events).extracting(e -> e.path("type").asString())
+                .containsExactly("turn_start", "request", "delta", "response", "done");
+        assertThat(events.getLast().path("text").asString()).isEqualTo(answer);
+        assertThat(events.getLast().path("requestId").asLong()).isEqualTo(77);
+        assertThat(events.getLast().path("step").asInt()).isOne();
+    }
+
+    @Test
     void longChineseLineAndJsonFallbackPrintOnceAndOnlyOneErrorEndsTheTurn() throws IOException {
         String line = "循环计算总和，结果为五十五。".repeat(180);
         LlmClient model = request -> {

@@ -1,6 +1,7 @@
 package com.namiagent.lesson05;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.namiagent.common.ChatMessage;
 import com.namiagent.common.ChatRequest;
@@ -306,5 +307,35 @@ class ContextAgentTest {
                 .contains("第一问", "第一轮回答", "第二问");
         // 软限不删 user / assistant 消息，只是清理 tool 结果
         assertThat(captured.get(1).messages()).hasSize(4);
+    }
+
+    @Test
+    void browserSaveFailurePreservesResultAndLoadedSkillForNextTurn() throws IOException {
+        var skills = new SkillsManager(tempDir);
+        Path skill = Files.createDirectories(tempDir.resolve("skills/greeting"));
+        Files.writeString(skill.resolve("SKILL.md"), "---\ndescription: 问候\n---\n中文问候");
+        var tools = registry();
+        skills.registerTool(tools);
+        var messages = Agent.newSession();
+        messages.set(0, ChatMessage.system(Agent.buildSystem(skills)));
+        var permissions = autoAllow();
+        var usage = new Agent.TokenUsage();
+        var captured = new ArrayList<ChatRequest>();
+        LlmClient client = scriptedClient(List.of(
+                ChatMessage.assistant(null, null, List.of(ToolCall.function("skill", "load_skill",
+                        "{\"name\":\"greeting\"}"))),
+                ChatMessage.assistant("你好"), ChatMessage.assistant("再次问候")), captured);
+        Path fileInsteadOfDir = Files.writeString(sessionDir.resolve("blocked"), "");
+        assertThatThrownBy(() -> Agent.runBrowserTurn("第一次", messages, client, tools, permissions,
+                usage, fileInsteadOfDir)).isInstanceOf(IOException.class);
+        assertThat(messages.getLast().content()).isEqualTo("你好");
+        assertThat(Agent.runBrowserTurn("第二次", messages, client, tools, permissions, usage, sessionDir))
+                .isEqualTo("再次问候");
+        assertThat(captured).hasSize(3);
+        var history = captured.getLast().messages();
+        assertThat(history.getFirst().content()).contains("greeting");
+        assertThat(history.get(3).content()).contains("[skill]", "中文问候");
+        assertThat(history).extracting(ChatMessage::content).contains("你好", "第二次");
+        assertThat(Context.loadSession(sessionDir, "default").orElseThrow()).isEqualTo(messages);
     }
 }

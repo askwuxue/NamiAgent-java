@@ -23,6 +23,32 @@ class MinimalAgentTest {
     Path tempDir;
 
     @Test
+    void browserTasksHaveIndependentHistoryAndAskForEachCommand() {
+        var commands = new ArrayList<String>();
+        for (String question : List.of("第一题", "第二题")) {
+            LlmClient model = request -> {
+                var history = request.messages();
+                assertThat(history.get(1).content()).isEqualTo(question);
+                if (history.size() == 2) {
+                    return new ChatResponse(ChatMessage.assistant(null, null, List.of(
+                            ToolCall.function("a", "run_shell", "{\"command\":\"printf ok\"}"),
+                            ToolCall.function("b", "run_shell", "{\"command\":\"printf skip\"}"))), null);
+                }
+                assertThat(history).hasSize(5);
+                assertThat(history.get(3).content()).isEqualTo("ok");
+                assertThat(history.get(4).content()).isEqualTo("用户拒绝执行该命令");
+                return new ChatResponse(ChatMessage.assistant("完成"), null);
+            };
+            String answer = MinimalAgent.run(question, model, "test", command -> {
+                commands.add(command);
+                return command.equals("printf ok");
+            }, null);
+            assertThat(answer).isEqualTo("完成");
+        }
+        assertThat(commands).containsExactly("printf ok", "printf skip", "printf ok", "printf skip");
+    }
+
+    @Test
     void runsWriteAndApprovedShellLoopAndPreservesReasoningInHistory() throws Exception {
         Path targetFile = tempDir.resolve("hello.txt");
         List<ChatRequest> capturedRequests = new ArrayList<>();

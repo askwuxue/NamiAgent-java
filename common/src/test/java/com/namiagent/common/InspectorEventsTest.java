@@ -39,6 +39,42 @@ class InspectorEventsTest {
     }
 
     @Test
+    void stateKeepsControlFieldsAndHidesCredentialsInApprovalsAndSplitHeaders() {
+        var filter = new DiagnosticFilter("abc-placeholder");
+        ObjectNode raw = Json.mapper().createObjectNode().put("revision", 42).put("text", "abc-placeholder")
+                .put("answer", "Authorization: Bearer private-value\n正常").put("error", "abc-placeholder");
+        raw.putObject("pending").put("id", "abc-placeholder-unique").put("detail", "写入 abc-placeholder")
+                .put("name", "read_abc-placeholder").put("rememberable", false);
+        ObjectNode state = filter.state(raw);
+        assertThat(state.path("revision").asInt()).isEqualTo(42);
+        assertThat(state.path("pending").path("id").asString()).isEqualTo("abc-placeholder-unique");
+        assertThat(state.toString()).containsOnlyOnce("abc-placeholder").contains("正常", "写入 [REDACTED]")
+                .doesNotContain("private-value");
+        assertThat(raw.toString()).contains("private-value", "写入 abc-placeholder");
+        for (String part : List.of("前缀 auth", "oriZation ", ": Bearer ", "private", "-value\n正常")) {
+            filter.publish(event("delta", 3, part), events::add);
+        }
+        assertThat(events).extracting(e -> e.path("text").asString())
+                .containsExactly("前缀 ", "[REDACTED]", "\n正常");
+    }
+
+    @Test
+    void approvalPreservesTheRestOfTheCommandAndEscapedAuthorizationIsHidden() {
+        var filter = new DiagnosticFilter();
+        var state = Json.mapper().createObjectNode();
+        state.putObject("pending").put("detail",
+                "curl -H 'Authorization: Bearer hidden' https://example.test && printf hello");
+        assertThat(filter.state(state).path("pending").path("detail").asString())
+                .isEqualTo("curl -H '[REDACTED]' https://example.test && printf hello");
+        String raw = Json.stringify(java.util.Map.of("content", "{\"Authorization\":\"Bearer hidden\"}"));
+        filter.publish(event("request", 1, raw), events::add);
+        for (String ch : raw.split("")) filter.publish(event("delta", 1, ch), events::add);
+        filter.publish(event("response", 1, raw), events::add);
+        assertThat(events.stream().map(e -> e.path("text").asString()).reduce("", String::concat))
+                .contains("[REDACTED]").doesNotContain("hidden", "Bearer");
+    }
+
+    @Test
     void singleCharacterPlaceholderCannotDamageNumbersOrOrdinaryText() {
         DiagnosticFilter filter = new DiagnosticFilter("1");
         for (String part : List.of("第 ", "1", " 次")) {

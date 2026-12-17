@@ -185,4 +185,36 @@ class PlanningTest {
         }, null);
         assertThat(tempDir.resolve("sub-plan.txt")).doesNotExist();
     }
+
+    @Test
+    void browserPlanRequiresFullReviewThenSeparateWriteApproval() throws IOException {
+        String plan = "第一行\n" + "核对".repeat(500) + "\n计划末尾";
+        ToolCall submit = ToolCall.function("submit", "submit_plan",
+                Json.stringify(Json.mapper().createObjectNode().put("plan", plan)));
+        ToolCall write = ToolCall.function("write", "write_file", "{\"path\":\"plan.txt\",\"content\":\"x\"}");
+        List<String> asked = new ArrayList<>();
+        Session session = new Session("default", tempDir, sessionDir, (name, args) -> {
+            asked.add(name);
+            if (name.equals("submit_plan")) {
+                assertThat(PermissionManager.renderCall(name, args))
+                        .contains("第一行", "核对".repeat(500), "计划末尾");
+            }
+            return new PermissionManager.AskReply(asked.size() == 2 ? "y" : "n", "只审阅");
+        }, false);
+        var client = scripted(List.of(
+                ChatMessage.assistant(null, null, List.of(submit, write)),
+                ChatMessage.assistant("仍然只读"),
+                ChatMessage.assistant(null, null, List.of(submit, write)),
+                ChatMessage.assistant("已审阅")), null);
+        assertThat(AgentRunner.runBrowserTurn(session, "  /plan 调查 \n", client)).isEqualTo("仍然只读");
+        assertThat(session.messages().get(1).content()).isEqualTo(Planning.PLAN_MODE_PREFIX + "调查");
+        assertThat(session.perms().mode()).isEqualTo("plan");
+        assertThat(asked).containsExactly("submit_plan");
+        String followup = "  再提交\n    先确认  ";
+        assertThat(AgentRunner.runBrowserTurn(session, followup, client)).isEqualTo("已审阅");
+        assertThat(session.messages()).contains(ChatMessage.user(followup));
+        assertThat(session.perms().mode()).isEqualTo("normal");
+        assertThat(asked).containsExactly("submit_plan", "submit_plan", "write_file");
+        assertThat(tempDir.resolve("plan.txt")).doesNotExist();
+    }
 }

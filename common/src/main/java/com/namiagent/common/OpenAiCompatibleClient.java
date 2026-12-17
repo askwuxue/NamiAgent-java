@@ -48,10 +48,13 @@ public final class OpenAiCompatibleClient implements LlmClient {
 
     /** 按原版约定从环境变量 / .env 读取 API_KEY 和 BASE_URL 构造客户端。 */
     public static OpenAiCompatibleClient fromEnv() {
+        return fromEnv(InspectorSession.shared());
+    }
+
+    static OpenAiCompatibleClient fromEnv(InspectorSession session) {
         String apiKey = Env.require("API_KEY");
         String baseUrl = Env.getOrDefault("BASE_URL", DEFAULT_BASE_URL);
-        return new OpenAiCompatibleClient(new ModelHttp(apiKey, baseUrl, ModelHttp.DEFAULT_TIMEOUT),
-                InspectorSession.shared());
+        return new OpenAiCompatibleClient(new ModelHttp(apiKey, baseUrl, ModelHttp.DEFAULT_TIMEOUT), session);
     }
 
     @Override

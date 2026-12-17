@@ -7,12 +7,14 @@ import com.namiagent.common.Json;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.concurrent.Executors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import tools.jackson.databind.JsonNode;
@@ -179,6 +181,186 @@ class LiveInspectorTest {
             assertThat(panel.contains(2)).isFalse();
             panel.close();
         }
+    }
+
+    @Test
+    void observerCannotWriteAndInteractiveRequestsRequireOneExactLocalOriginAndSession() throws Exception {
+        try (var http = HttpClient.newHttpClient(); var panel = new LiveInspector(0)) {
+            URI url = panel.url();
+            String chat = "{\"text\":\"任务\",\"revision\":0}";
+            assertThat(state(http, url).path("enabled").asBoolean()).isFalse();
+            for (String route : List.of("chat", "confirm", "stop")) {
+                assertThat(status(http, post(url, route, chat))).isEqualTo(404);
+            }
+
+            var input = panel.enableInput(1, s -> s);
+            assertThatThrownBy(() -> panel.enableInput(2, s -> s)).isInstanceOf(IllegalStateException.class);
+            assertThat(state(http, url).path("lesson").asInt()).isEqualTo(1);
+            for (String route : List.of("chat", "confirm", "stop")) {
+                assertThat(status(http, HttpRequest.newBuilder(url.resolve(route)))).isEqualTo(405);
+                assertThat(status(http, post(url, route, chat).setHeader("Origin", "http://example.org"))).isEqualTo(403);
+                assertThat(status(http, post(url, route, chat).header("Origin", "http://example.org"))).isEqualTo(403);
+                assertThat(status(http, post(url, route, chat).header("Sec-Fetch-Site", "cross-site"))).isEqualTo(403);
+                var missing = HttpRequest.newBuilder(url.resolve(route)).POST(HttpRequest.BodyPublishers.ofString(chat))
+                        .header("Content-Type", "application/json");
+                assertThat(status(http, missing.copy().header("X-Nami-Inspector", "1"))).isEqualTo(403);
+                assertThat(status(http, missing.header("Origin", "http://" + url.getAuthority()))).isEqualTo(403);
+                assertThat(status(http, post(url, route, chat).setHeader("X-Nami-Inspector", "2"))).isEqualTo(403);
+                assertThat(status(http, post(url, route, chat).setHeader("Content-Type", "text/plain"))).isEqualTo(415);
+            }
+            for (String route : List.of("/chat", "../chat", "chat/", "%63hat", "chat?text=x", "tool", "run_shell")) {
+                assertThat(status(http, post(url, route, chat))).isEqualTo(404);
+            }
+            assertThat(status(http, post(url, "state", chat))).isEqualTo(405);
+            // HttpClient 会自己指定 Host。用本机套接字发送另一个 Host，验证其余字段正确时仍会被拒绝。
+            try (var socket = new Socket(url.getHost(), url.getPort())) {
+                socket.setSoTimeout(2000);
+                String raw = "POST " + url.getPath() + "chat HTTP/1.1\r\nHost: example.org\r\n"
+                        + "Origin: http://" + url.getAuthority() + "\r\nX-Nami-Inspector: 1\r\nContent-Type: application/json\r\n"
+                        + "Content-Length: " + chat.getBytes(StandardCharsets.UTF_8).length + "\r\n\r\n" + chat;
+                socket.getOutputStream().write(raw.getBytes(StandardCharsets.UTF_8));
+                var reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+                assertThat(reader.readLine()).contains(" 403 ");
+            }
+            assertThat(input.round()).isZero();
+            assertThat(state(http, url).path("revision").asLong()).isZero();
+        }
+    }
+
+    @Test
+    void onlyOneStrictUtf8ObjectWithTheExpectedFieldsFitsTheBodyBudget() throws Exception {
+        try (var http = HttpClient.newHttpClient(); var panel = new LiveInspector(0)) {
+            URI url = panel.url();
+            var input = panel.enableInput(2, s -> s);
+            String chat = "{\"text\":\"中文\\n  代码\",\"revision\":0}";
+            for (String bad : List.of("", "{}", "[]", "null", "not JSON", chat + "{}", chat + "x",
+                    "{\"text\":\" \u3000\u00a0\ufeff\",\"revision\":0}", "{\"text\":null,\"revision\":0}",
+                    "{\"text\":3,\"revision\":0}", "{\"text\":\"任务\",\"revision\":0,\"tool\":\"run_shell\"}",
+                    "{\"text\":\"任务\",\"text\":\"另一个任务\",\"revision\":0}",
+                    "{\"text\":\"任务\",\"revision\":\"0\"}", "{\"text\":\"任务\",\"revision\":0.5}",
+                    "{\"text\":\"任务\",\"revision\":18446744073709551616}")) {
+                assertThat(status(http, post(url, "chat", bad))).as(bad).isEqualTo(400);
+            }
+            var invalidUtf8 = chat.getBytes(StandardCharsets.UTF_8);
+            invalidUtf8[9] = (byte) 0xff;
+            assertThat(status(http, post(url, "chat", "").POST(HttpRequest.BodyPublishers.ofByteArray(invalidUtf8))))
+                    .isEqualTo(400);
+            String exact = chat + " ".repeat(65_536 - chat.getBytes(StandardCharsets.UTF_8).length);
+            assertThat(status(http, post(url, "chat", exact + " "))).isEqualTo(413);
+            assertThat(input.round()).isZero();
+            var result = http.send(post(url, "chat", exact).build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(result.statusCode()).isEqualTo(202);
+            assertThat(Json.parse(result.body()).path("revision").asLong()).isEqualTo(1);
+            assertThat(input.next()).isEqualTo("中文\n  代码");
+            assertThat(status(http, post(url, "chat", chat))).isEqualTo(409);
+            assertThat(status(http, post(url, "stop", "{\"revision\":1}"))).isEqualTo(409);
+            input.finish("完成", "");
+            assertThat(status(http, post(url, "chat", chat))).isEqualTo(409);
+            assertThat(input.round()).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void snapshotIsSharedByGetAndSseAndDoesNotReplayAConsumedDecision() throws Exception {
+        try (var http = HttpClient.newHttpClient(); var pool = Executors.newVirtualThreadPerTaskExecutor();
+                var panel = new LiveInspector(0)) {
+            URI url = panel.url();
+            var input = panel.enableInput(3, s -> Json.parseObject(s.toString().replace("private-value", "[隐藏]")));
+            try (var reader = connect(http, panel, null)) {
+                assertThat(readState(reader)).isEqualTo(state(http, url));
+                input.submit(0, "问题 private-value");
+                assertThat(input.next()).isEqualTo("问题 private-value");
+                assertThat(readState(reader).path("text").asString()).isEqualTo("问题 [隐藏]");
+                panel.publish(event("request", 1));
+                assertThat(read(reader, 1).path("type").asString()).isEqualTo("request");
+                var decision = pool.submit(() -> input.ask("run_shell", "echo private-value", false));
+                var snapshot = readState(reader);
+                assertThat(snapshot).isEqualTo(state(http, url));
+                var pending = snapshot.path("pending");
+                assertThat(pending.path("detail").asString()).isEqualTo("echo [隐藏]");
+                String id = pending.path("id").asString();
+                try (var second = connect(http, panel, "1")) {
+                    assertThat(readState(second)).isEqualTo(snapshot);
+                    var reply = Json.mapper().createObjectNode().put("id", id).put("answer", "a");
+                    assertThat(status(http, post(url, "confirm", reply.toString()))).isEqualTo(400);
+                    reply.put("answer", "n").put("note", "理由");
+                    assertThat(status(http, post(url, "confirm", reply.deepCopy().put("tool", "x").toString())))
+                            .isEqualTo(400);
+                    assertThat(state(http, url)).isEqualTo(snapshot);
+                    assertThat(status(http, post(url, "confirm", reply.toString()))).isEqualTo(200);
+                    assertThat(decision.get()).isEqualTo(new BrowserInput.Reply("n", "理由"));
+                    assertThat(status(http, post(url, "confirm", reply.toString()))).isEqualTo(409);
+                    assertThat(readState(reader).has("pending")).isFalse();
+                    assertThat(readState(second).has("pending")).isFalse();
+                }
+                panel.publish(event("response", 1));
+                assertThat(read(reader, 2).path("type").asString()).isEqualTo("response");
+                assertThat(state(http, url).path("busy").asBoolean()).isTrue();
+                input.finish("回答 private-value", "错误 private-value");
+                var finished = readState(reader);
+                assertThat(finished).isEqualTo(state(http, url));
+                assertThat(finished.toString()).doesNotContain("private-value", id, "理由");
+                for (int n = 2; n <= 11; n++) {
+                    panel.publish(event("request", n));
+                    panel.publish(event("response", n));
+                }
+                try (var expired = connect(http, panel, "1")) {
+                    assertThat(readState(expired)).isEqualTo(finished);
+                    assertThat(read(expired, 2).path("type").asString()).isEqualTo("reset");
+                    assertThat(read(expired, 3).path("requestId").asLong()).isEqualTo(2);
+                }
+            }
+        }
+    }
+
+    @Test
+    void stopResponsePrecedesCourseExitAndNewSessionCannotBeStoppedByOldLink() throws Exception {
+        try (var http = HttpClient.newHttpClient(); var pool = Executors.newVirtualThreadPerTaskExecutor();
+                var panel = new LiveInspector(0)) {
+            URI url = panel.url();
+            var input = panel.enableInput(2, s -> s);
+            var course = pool.submit(() -> {
+                try (panel) {
+                    return input.next();
+                }
+            });
+            assertThat(status(http, post(url, "stop", "{\"revision\":1}"))).isEqualTo(409);
+            assertThat(status(http, post(url, "stop", "{\"revision\":0,\"x\":1}"))).isEqualTo(400);
+            var response = http.send(post(url, "stop", "{\"revision\":0}").build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(Json.parse(response.body()).path("ok").asBoolean()).isTrue();
+            assertThat(course.get()).isNull();
+            try (var fresh = new LiveInspector(url.getPort())) {
+                fresh.enableInput(2, s -> s);
+                assertThat(status(http, post(url, "stop", "{\"revision\":0}"))).isEqualTo(404);
+                assertThat(status(http, post(url, "chat", "{\"text\":\"旧问题\",\"revision\":0}"))).isEqualTo(404);
+                assertThat(state(http, fresh.url()).path("revision").asLong()).isZero();
+            }
+        }
+    }
+
+    private static HttpRequest.Builder post(URI url, String route, String json) {
+        return HttpRequest.newBuilder(url.resolve(route)).header("Origin", "http://" + url.getAuthority())
+                .header("Content-Type", "application/json; charset=utf-8").header("X-Nami-Inspector", "1")
+                .POST(HttpRequest.BodyPublishers.ofString(json));
+    }
+
+    private static int status(HttpClient http, HttpRequest.Builder request) throws Exception {
+        return http.send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode();
+    }
+
+    private static JsonNode state(HttpClient http, URI url) throws Exception {
+        var response = http.send(HttpRequest.newBuilder(url.resolve("state")).build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isEqualTo(200);
+        return Json.parse(response.body());
+    }
+
+    private static JsonNode readState(BufferedReader reader) throws IOException {
+        assertThat(reader.readLine()).isEqualTo("event: state");
+        String data = reader.readLine();
+        assertThat(data).startsWith("data: ");
+        assertThat(reader.readLine()).isEmpty();
+        return Json.parse(data.substring(6));
     }
 
     private static ObjectNode event(String type, long requestId) {

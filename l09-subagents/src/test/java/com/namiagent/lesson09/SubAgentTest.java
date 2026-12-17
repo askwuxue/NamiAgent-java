@@ -198,4 +198,42 @@ class SubAgentTest {
             RunContext.CURRENT.remove();
         }
     }
+
+    @Test
+    void browserWorkerUsesParentApprovalButParallelExplorersCannotAskToWrite() throws IOException {
+        List<String> asked = new ArrayList<>();
+        Session parent = new Session("main", tempDir, sessionDir, (name, args) -> {
+            asked.add(PermissionManager.renderCall(name, args));
+            return new PermissionManager.AskReply("y", "");
+        }, true);
+        LlmClient client = request -> {
+            var messages = request.messages();
+            if (RunContext.CURRENT.get().session() == parent) {
+                if (messages.size() == 2) {
+                    return new ChatResponse(ChatMessage.assistant(null, null, List.of(
+                            ToolCall.function("one", "delegate", "{\"kind\":\"worker\",\"task\":\"worker\"}"),
+                            ToolCall.function("two", "delegate_parallel", "{\"tasks\":[\"readA\",\"readB\"]}"))), null);
+                }
+                assertThat(messages.get(3).content()).contains("worker 完毕");
+                assertThat(messages.get(4).content()).containsSubsequence("readA 完毕", "readB 完毕");
+                return new ChatResponse(ChatMessage.assistant("主任务完成"), null);
+            }
+            String task = messages.get(1).content();
+            if (messages.size() == 2) {
+                return new ChatResponse(ChatMessage.assistant(null, null, List.of(
+                        ToolCall.function("same-id", "write_file", "{\"path\":\"" + task + "\",\"content\":\"x\"}"))), null);
+            }
+            assertThat(messages.getLast().content())
+                    .contains(task.equals("worker") ? "已写入" : "当前不能使用工具 write_file");
+            return new ChatResponse(ChatMessage.assistant(task + " 完毕"), null);
+        };
+        assertThat(AgentRunner.runBrowserTurn(parent, "派发", client)).isEqualTo("主任务完成");
+        assertThat(asked).hasSize(1);
+        assertThat(asked.getFirst()).contains("worker");
+        assertThat(tempDir.resolve("worker")).exists();
+        assertThat(tempDir.resolve("readA")).doesNotExist();
+        assertThat(tempDir.resolve("readB")).doesNotExist();
+        assertThat(RunContext.CURRENT.get()).isNull();
+        assertThat(Context.loadSession(sessionDir, "main").orElseThrow()).isEqualTo(parent.messages());
+    }
 }

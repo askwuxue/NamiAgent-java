@@ -44,12 +44,17 @@ public final class Agent {
         ToolRegistry registry = new ToolRegistry();
         BuiltinTools.registerAll(registry, Path.of(System.getProperty("user.dir")));
 
-        // 不要 close 包装了 System.in 的 BufferedReader，避免意外关掉进程标准输入
-        BufferedReader stdin = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
-        try (InspectorSession panel = InspectorSession.forTerminal()) {
+        try (InspectorSession panel = InspectorSession.forCourse(2)) {
             boolean interactive = System.console() != null && !"dumb".equals(System.getenv("TERM"));
-            LiveOutput output = new LiveOutput(System.out, interactive, panel);
+            LiveOutput output = panel.input() == null
+                    ? new LiveOutput(System.out, interactive, panel) : LiveOutput.browser(panel);
             try (StreamingClient client = new StreamingClient(apiKey, baseUrl, output::onModelEvent)) {
+                if (panel.input() != null) {
+                    List<ChatMessage> messages = newSession();
+                    panel.interact(q -> runTurn(q, messages, client, MODEL, registry, output));
+                    return;
+                }
+                BufferedReader stdin = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
                 runRepl(stdin, System.out, client, MODEL, registry, output);
             }
         }
@@ -87,22 +92,32 @@ public final class Agent {
             if (q.equals("exit") || q.equals("quit")) {
                 break;
             }
-            int previousSize = messages.size();
-            output.accept(LiveOutput.event("turn_start").put("text", q));
             try {
-                String answer = run(q, messages, client, model, registry, output);
-                output.accept(LiveOutput.event("done").put("text", answer));
+                runTurn(q, messages, client, model, registry, output);
             } catch (IllegalStateException error) {
-                // 失败的 create 尚未追加 assistant。保留已配对的工具结果，避免下一轮重复操作。
-                String detail = error.getMessage();
-                if (messages.size() == previousSize + 1) {
-                    messages.removeLast();
-                } else if (messages.size() > previousSize) {
-                    detail += "。本轮已有工具调用，请先核对工具结果再继续。";
-                }
-                output.accept(LiveOutput.event("error").put("text", detail));
                 if (Thread.currentThread().isInterrupted()) return;
             }
+        }
+    }
+
+    static String runTurn(String question, List<ChatMessage> messages, LlmClient client,
+                          String model, ToolRegistry registry, LiveOutput output) {
+        int previousSize = messages.size();
+        output.accept(LiveOutput.event("turn_start").put("text", question));
+        try {
+            String answer = run(question, messages, client, model, registry, output);
+            output.accept(LiveOutput.event("done").put("text", answer));
+            return answer;
+        } catch (IllegalStateException error) {
+            // 失败的 create 尚未追加 assistant。保留已配对的工具结果，避免下一轮重复操作。
+            String detail = error.getMessage();
+            if (messages.size() == previousSize + 1) {
+                messages.removeLast();
+            } else if (messages.size() > previousSize) {
+                detail += "。本轮已有工具调用，请先核对工具结果再继续。";
+            }
+            output.accept(LiveOutput.event("error").put("text", detail));
+            throw error;
         }
     }
 

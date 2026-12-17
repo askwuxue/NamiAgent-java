@@ -4,6 +4,7 @@ import com.namiagent.common.ChatMessage;
 import com.namiagent.common.ChatRequest;
 import com.namiagent.common.ChatResponse;
 import com.namiagent.common.Env;
+import com.namiagent.common.InspectorSession;
 import com.namiagent.common.Json;
 import com.namiagent.common.LlmClient;
 import com.namiagent.common.OpenAiCompatibleClient;
@@ -19,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -51,11 +53,21 @@ public final class MinimalAgent {
     }
 
     public static void main(String[] args) {
-        if (args.length < 1 || args[0].isBlank()) {
-            System.err.println("用法：LANG=zh_CN.UTF-8 rlwrap -A ./mvnw -pl l01-minimal-loop -am compile exec:java -Dexec.args=\"你的任务\"");
-            System.exit(1);
+        if (args.length > 0 && !args[0].isBlank()) {
+            run(args[0]);
+            return;
         }
-        run(args[0]);
+        try (var ui = InspectorSession.forCourse(1)) {
+            if (ui.input() != null) {
+                LlmClient client = ui.client();
+                // 每次 run 都创建新消息列表，网页只复用客户端和确认入口。
+                ui.interact(task -> run(task, client, MODEL,
+                        command -> "y".equals(ui.input().ask("run_shell", command, false).answer()), null));
+                return;
+            }
+        }
+        System.err.println("用法：LANG=zh_CN.UTF-8 rlwrap -A ./mvnw -pl l01-minimal-loop -am compile exec:java -Dexec.args=\"你的任务\"");
+        System.exit(1);
     }
 
     public static String run(String task) {
@@ -64,6 +76,10 @@ public final class MinimalAgent {
 
     // ---------- 1. 核心：Agent 循环 ----------
     public static String run(String task, LlmClient client, String model, Predicate<String> confirmShell) {
+        return run(task, client, model, confirmShell, System.out::println);
+    }
+
+    static String run(String task, LlmClient client, String model, Predicate<String> confirmShell, Consumer<String> log) {
         List<ChatMessage> messages = new ArrayList<>();
         messages.add(ChatMessage.system(SYSTEM));
         messages.add(ChatMessage.user(task));
@@ -76,7 +92,7 @@ public final class MinimalAgent {
             // 模型没有要调用工具 = 它认为任务做完了，循环结束
             if (!msg.hasToolCalls()) {
                 String answer = msg.content() != null ? msg.content() : "";
-                System.out.println("\n[完成，共 " + step + " 步]\n" + answer);
+                if (log != null) log.accept("\n[完成，共 " + step + " 步]\n" + answer);
                 return answer;
             }
 
@@ -85,7 +101,7 @@ public final class MinimalAgent {
                 String name = call.name();
                 String rawArgs = call.arguments();
                 String preview = rawArgs.length() > 80 ? rawArgs.substring(0, 80) : rawArgs;
-                System.out.println("[第 " + step + " 步] " + name + "(" + preview + ")");
+                if (log != null) log.accept("[第 " + step + " 步] " + name + "(" + preview + ")");
 
                 String result;
                 try {
@@ -99,7 +115,9 @@ public final class MinimalAgent {
             }
         }
 
-        System.out.println("\n[达到 " + MAX_STEPS + " 步上限，已停止]");
+        String limit = "[达到 " + MAX_STEPS + " 步上限，已停止]";
+        if (log == null) return limit;
+        log.accept("\n" + limit);
         return "";
     }
 

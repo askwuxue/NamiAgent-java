@@ -235,11 +235,42 @@ class OpenAiCompatibleClientTest {
         }
     }
 
+    @Test
+    void onlyCourseEntrancesOfferInputAndOnlyAfterStartup(@TempDir Path dir) throws Exception {
+        Path config = dir.resolve(".env");
+        Files.writeString(config, "API_KEY=local-test-key\n");
+        assertThat(probe(dir, "", "", "1")).contains("input=false").doesNotContain("实时面板");
+        assertThat(probe(dir, "", "", "2")).contains("input=true").containsOnlyOnce("实时面板 http");
+        assertThat(probe(dir, "", "", "11")).contains("input=false").doesNotContain("实时面板");
+        Files.writeString(config, "API_KEY=local-test-key\nNAMI_INSPECTOR=true\n");
+        assertThat(probe(dir, "", "", "11")).contains("input=true").containsOnlyOnce("实时面板 http");
+        assertThat(probe(dir, "false", "", "2")).contains("input=false").doesNotContain("实时面板");
+        assertThat(probe(dir, "true", "70000", "2")).contains("input=false")
+                .containsOnlyOnce("继续使用终端").doesNotContain("实时面板 http");
+        assertThat(probe(dir, "true", "", "missing")).contains("input=false")
+                .containsOnlyOnce("继续使用终端").doesNotContain("实时面板 http");
+        assertThat(probe(dir, "true", "", "observer")).contains("input=false").containsOnlyOnce("实时面板 http");
+    }
+
     // 用独立 JVM 从临时工作目录向上查找 .env，不改测试进程或仓库内的配置。
     private static String probe(Path dir, String flag, String port, String mode) throws Exception {
         Path cwd = Files.createDirectories(dir.resolve("work"));
+        String classpath = System.getProperty("java.class.path");
+        if (mode.equals("missing")) {
+            // 单独复制编译产物，模拟发布时漏装 html，不能移走并发测试正在使用的资源。
+            Path classes = Path.of(InspectorSession.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            Path copy = dir.resolve("no-html");
+            try (var paths = Files.walk(classes)) {
+                for (Path file : paths.filter(p -> p.toString().endsWith(".class")).toList()) {
+                    Path to = copy.resolve(classes.relativize(file));
+                    Files.createDirectories(to.getParent());
+                    Files.copy(file, to);
+                }
+            }
+            classpath = classpath.replace(classes.toString(), copy.toString());
+        }
         var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-cp", System.getProperty("java.class.path"), Probe.class.getName(), mode)
+                "-cp", classpath, Probe.class.getName(), mode)
                 .directory(cwd.toFile()).redirectErrorStream(true);
         var env = process.environment();
         for (String name : List.of("API_KEY", "BASE_URL", "TG_BOT_TOKEN")) env.remove(name);
@@ -257,7 +288,26 @@ class OpenAiCompatibleClientTest {
     }
 
     public static class Probe {
-        public static void main(String[] args) {
+        public static void main(String[] args) throws InterruptedException {
+            if (args[0].equals("observer")) {
+                OpenAiCompatibleClient.fromEnv();
+                System.out.println("input=" + (InspectorSession.shared().input() != null));
+                return;
+            }
+            if (args[0].equals("missing") || args[0].matches("[0-9]+")) {
+                int lesson = args[0].equals("missing") ? 2 : Integer.parseInt(args[0]);
+                try (var panel = InspectorSession.forCourse(lesson)) {
+                    panel.client();
+                    OpenAiCompatibleClient.fromEnv();
+                    System.out.println("input=" + (panel.input() != null));
+                    if (panel.input() != null) {
+                        var runner = Thread.startVirtualThread(() -> panel.interact(question -> "无需模型"));
+                        runner.interrupt();
+                        runner.join();
+                    }
+                    return;
+                }
+            }
             if (args[0].equals("terminal")) {
                 try (var panel = InspectorSession.forTerminal()) {
                     return;

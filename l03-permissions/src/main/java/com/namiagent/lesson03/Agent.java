@@ -4,10 +4,12 @@ import com.namiagent.common.ChatMessage;
 import com.namiagent.common.ChatRequest;
 import com.namiagent.common.ChatResponse;
 import com.namiagent.common.Env;
+import com.namiagent.common.InspectorSession;
 import com.namiagent.common.Json;
 import com.namiagent.common.LlmClient;
 import com.namiagent.common.OpenAiCompatibleClient;
 import com.namiagent.common.ToolCall;
+import com.namiagent.inspector.BrowserInput;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -16,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -35,19 +38,46 @@ public final class Agent {
     }
 
     public static void main(String[] args) throws IOException {
-        LlmClient client = OpenAiCompatibleClient.fromEnv();
-
-        // 整个会话共用一个权限管理器："一直允许"记在它身上
         Path workspace = PermissionManager.workspaceFromEnv();
-        // REPL 和权限确认必须共用同一个读取器（两边各自缓冲会吞掉对方的输入行）；也不要 close 它
-        BufferedReader stdin = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
-        PermissionManager perms = new PermissionManager(
-                workspace, (name, toolArgs) -> PermissionManager.askTerminal(stdin, System.out, name, toolArgs));
-
         ToolRegistry registry = new ToolRegistry();
-        BuiltinTools.registerAll(registry, perms.workspace());
+        BuiltinTools.registerAll(registry, workspace);
 
-        runRepl(stdin, System.out, client, MODEL, registry, perms);
+        try (InspectorSession ui = InspectorSession.forCourse(3)) {
+            LlmClient client = ui.client();
+            if (ui.input() != null) {
+                PermissionManager perms = new PermissionManager(workspace, browserAsk(ui.input()));
+                List<ChatMessage> messages = newSession();
+                ui.interact(q -> runBrowserTurn(q, messages, client, registry, perms));
+                return;
+            }
+            // 终端提问和确认共用同一个读取器，避免缓冲吞掉对方的输入行。
+            BufferedReader stdin = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+            PermissionManager perms = new PermissionManager(workspace,
+                    (name, toolArgs) -> PermissionManager.askTerminal(stdin, System.out, name, toolArgs));
+            runRepl(stdin, System.out, client, MODEL, registry, perms);
+        }
+    }
+
+    static PermissionManager.AskHandler browserAsk(BrowserInput browser) {
+        return (name, args) -> {
+            BrowserInput.Reply reply = browser.ask(name, PermissionManager.renderCall(name, args),
+                    PermissionManager.REMEMBERABLE.contains(name));
+            return new PermissionManager.AskReply(reply.answer(), reply.note());
+        };
+    }
+
+    static String runBrowserTurn(String question, List<ChatMessage> messages, LlmClient client,
+                                 ToolRegistry registry, PermissionManager perms) {
+        List<ChatMessage> before = List.copyOf(messages);
+        try {
+            return run(question, messages, client, MODEL, registry, perms, ignored -> {});
+        } catch (RuntimeException failure) {
+            // 保留已配对的工具调用，避免重复执行。
+            List<ChatMessage> completed = ChatMessage.completedToolPrefix(messages);
+            messages.clear();
+            messages.addAll(completed.isEmpty() ? before : completed);
+            throw failure;
+        }
     }
 
     public static void runRepl(
@@ -100,6 +130,11 @@ public final class Agent {
             String model,
             ToolRegistry registry,
             PermissionManager perms) {
+        return run(userInput, messages, client, model, registry, perms, System.out::println);
+    }
+
+    private static String run(String userInput, List<ChatMessage> messages, LlmClient client, String model,
+                              ToolRegistry registry, PermissionManager perms, Consumer<String> log) {
         messages.add(ChatMessage.user(userInput));
         List<ObjectNode> schemas = registry.getSchemas();
 
@@ -117,7 +152,7 @@ public final class Agent {
             for (ToolCall call : msg.toolCalls()) {
                 String rawArgs = call.arguments();
                 String preview = rawArgs.length() > 80 ? rawArgs.substring(0, 80) : rawArgs;
-                System.out.println("🔧 " + call.name() + "(" + preview + ")");
+                log.accept("🔧 " + call.name() + "(" + preview + ")");
                 String result = handleCall(call, perms, registry);
                 messages.add(ChatMessage.tool(call.id(), result));
             }

@@ -1,6 +1,7 @@
 package com.namiagent.lesson02;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.namiagent.common.ChatMessage;
 import com.namiagent.common.ChatRequest;
@@ -33,6 +34,37 @@ class ToolsAgentTest {
 
     @TempDir
     Path tempDir;
+
+    @Test
+    void browserRoundPreservesMultilineInputAndPairedToolsAcrossAnInterruptedStream() {
+        List<ObjectNode> trace = new ArrayList<>();
+        var output = LiveOutput.browser(trace::add);
+        var registry = new ToolRegistry();
+        registry.register("test", "测试", ToolRegistry.stringParams(), args -> "已执行");
+        var history = Agent.newSession();
+        LlmClient model = request -> {
+            output.onModelEvent(LiveOutput.event("request").put("requestId", request.messages().size()));
+            if (request.messages().size() == 2) {
+                assertThat(request.messages().getLast().content()).isEqualTo("第一行\n第二行");
+                return new ChatResponse(ChatMessage.assistant(null, null,
+                        List.of(ToolCall.function("one", "test", "{}"))), null);
+            }
+            if (request.messages().getLast().role().equals("tool")) {
+                output.onModelEvent(LiveOutput.event("error").put("text", "断流"));
+                throw new IllegalStateException("断流");
+            }
+            assertThat(request.messages().get(3)).isEqualTo(ChatMessage.tool("one", "已执行"));
+            return new ChatResponse(ChatMessage.assistant("已恢复"), null);
+        };
+        assertThatThrownBy(() -> Agent.runTurn("第一行\n第二行", history, model, "test", registry, output))
+                .hasMessage("断流");
+        assertThat(Agent.runTurn("exit", history, model, "test", registry, output)).isEqualTo("已恢复");
+        assertThat(trace).extracting(e -> e.path("type").asString()).containsExactly(
+                "turn_start", "request", "tool_start", "tool_result", "request", "error",
+                "turn_start", "request", "done");
+        assertThat(trace.get(3).path("result").asString()).isEqualTo("已执行");
+        assertThat(trace.getLast().path("turn").asInt()).isEqualTo(2);
+    }
 
     @Test
     void multipleToolResultsStayOnTheOriginalRequestAndAreNotRepeated() throws IOException {

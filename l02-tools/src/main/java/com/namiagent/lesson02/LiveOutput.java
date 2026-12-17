@@ -5,7 +5,7 @@ import java.io.PrintStream;
 import java.util.function.Consumer;
 import tools.jackson.databind.node.ObjectNode;
 
-/** 同一条事件同步更新终端和面板。轮次按用户输入计数，步骤按模型请求计数。 */
+/** 两个入口共用事件标注，只有终端入口打印正文和进度。 */
 final class LiveOutput implements Consumer<ObjectNode> {
     private final PrintStream out;
     private final boolean interactive;
@@ -22,11 +22,15 @@ final class LiveOutput implements Consumer<ObjectNode> {
         this.panel = panel;
     }
 
+    static LiveOutput browser(Consumer<ObjectNode> panel) {
+        return new LiveOutput(null, false, panel);
+    }
+
     static ObjectNode event(String type) {
         return Json.mapper().createObjectNode().put("type", type);
     }
 
-    // runRepl 在恢复上下文后输出一次错误，包括本轮是否已有工具执行的提示。
+    // runTurn 在恢复上下文后输出一次错误，包括本轮是否已有工具执行的提示。
     void onModelEvent(ObjectNode event) {
         if (!"error".equals(event.path("type").asString())) accept(event);
     }
@@ -34,17 +38,25 @@ final class LiveOutput implements Consumer<ObjectNode> {
     @Override
     public void accept(ObjectNode event) {
         String type = event.path("type").asString();
+        if (type.equals("turn_start")) {
+            turn++;
+            requestId = 0;
+            step = 0;
+        } else if (type.equals("request")) {
+            step++;
+            requestId = event.path("requestId").asLong(0);
+        }
+        if (out != null) print(type, event);
+        if (requestId != 0) event.put("requestId", requestId);
+        event.put("turn", turn).put("step", step).put("at", System.currentTimeMillis());
+        panel.accept(event);
+    }
+
+    private void print(String type, ObjectNode event) {
         String text = event.path("text").asString("");
         switch (type) {
-            case "turn_start" -> {
-                turn++;
-                requestId = 0;
-                step = 0;
-                printedText = false;
-            }
+            case "turn_start" -> printedText = false;
             case "request" -> {
-                step++;
-                requestId = event.path("requestId").asLong(0);
                 printedText = false;
                 status("等待模型");
             }
@@ -76,9 +88,6 @@ final class LiveOutput implements Consumer<ObjectNode> {
                 out.println();
             }
         }
-        if (requestId != 0) event.put("requestId", requestId);
-        event.put("turn", turn).put("step", step).put("at", System.currentTimeMillis());
-        panel.accept(event);
     }
 
     private void status(String label) {

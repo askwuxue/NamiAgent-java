@@ -8,6 +8,8 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -17,13 +19,25 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.UnaryOperator;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectReader;
 import tools.jackson.databind.node.ObjectNode;
 
-/** 本机只读面板。每个浏览器独立读取已经脱敏的观察事件。 */
+/** 本机面板。默认只读，只有课程入口能在公布链接前开启交互。 */
 public final class LiveInspector implements AutoCloseable {
     private static final int MAX_FINISHED = 10;
     private static final int HISTORY_BYTES = 8 * 1024 * 1024;
     private static final byte[] PING = ": ping\n\n".getBytes(UTF_8);
+
+    private static final int MAX_BODY = 64 * 1024;
+    private static final byte[] READ_ONLY = "{\"enabled\":false}".getBytes(UTF_8);
+    private static final byte[] OK = "{\"ok\":true}".getBytes(UTF_8);
+    private static final ObjectReader INPUT = Json.mapper().reader()
+            .with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
+            .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     private final HttpServer server;
     private final ExecutorService workers;
@@ -50,6 +64,9 @@ public final class LiveInspector implements AutoCloseable {
     private long evictedThrough;
     private long bytes;
     private boolean closed;
+    private volatile BrowserInput input;
+    // 只保留最新脱敏快照。它不占用 SSE 历史序号，也不随历史回放。
+    private volatile byte[] state;
 
     public LiveInspector(int port) throws IOException {
         this(port, "/inspector/inspector.html");
@@ -70,6 +87,19 @@ public final class LiveInspector implements AutoCloseable {
 
     public URI url() {
         return url;
+    }
+
+    public synchronized BrowserInput enableInput(int lesson, UnaryOperator<ObjectNode> sanitize) {
+        if (closed || input != null) throw new IllegalStateException("面板已关闭或输入已启用");
+        input = new BrowserInput(lesson, 120_000, snapshot ->
+                replaceState(Json.stringify(sanitize.apply(snapshot)).getBytes(UTF_8)));
+        return input;
+    }
+
+    private synchronized void replaceState(byte[] snapshot) {
+        if (closed) return;
+        state = snapshot;
+        notifyAll();
     }
 
     public synchronized boolean contains(long requestId) {
@@ -133,27 +163,113 @@ public final class LiveInspector implements AutoCloseable {
             headers.set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; "
                     + "style-src 'unsafe-inline'; img-src data:; connect-src 'self'; frame-ancestors 'none'");
             URI uri = exchange.getRequestURI();
-            String path = uri.getRawPath();
             var requestHeaders = exchange.getRequestHeaders();
-            String origin = requestHeaders.getFirst("Origin");
-            if (!url.getAuthority().equals(requestHeaders.getFirst("Host"))
-                    || (origin != null && !origin.equals("http://" + url.getAuthority()))
+            String origin = "http://" + url.getAuthority();
+            if (!List.of(url.getAuthority()).equals(requestHeaders.get("Host"))
+                    || (requestHeaders.containsKey("Origin") && !List.of(origin).equals(requestHeaders.get("Origin")))
                     || "cross-site".equals(requestHeaders.getFirst("Sec-Fetch-Site"))) {
                 exchange.sendResponseHeaders(403, -1);
-            } else if (!"GET".equals(exchange.getRequestMethod())) {
-                headers.set("Allow", "GET");
-                exchange.sendResponseHeaders(405, -1);
-            } else if (uri.isAbsolute() || uri.getRawQuery() != null) {
+                return;
+            }
+            if (uri.isAbsolute() || uri.getRawAuthority() != null || uri.getRawQuery() != null
+                    || uri.getRawFragment() != null || !uri.getRawPath().startsWith(url.getPath())) {
                 exchange.sendResponseHeaders(404, -1);
-            } else if (path.equals(url.getPath())) {
+                return;
+            }
+            String route = uri.getRawPath().substring(url.getPath().length());
+            BrowserInput browser = input;
+            boolean write = browser != null && List.of("chat", "confirm", "stop").contains(route);
+            String method = write ? "POST" : "GET";
+            if (!write && !List.of("", "events", "state").contains(route)) {
+                exchange.sendResponseHeaders(404, -1);
+            } else if (!method.equals(exchange.getRequestMethod())) {
+                headers.set("Allow", method);
+                exchange.sendResponseHeaders(405, -1);
+            } else if (write) {
+                handleInput(exchange, browser, route);
+            } else if (route.equals("events")) {
+                stream(exchange);
+            } else if (route.equals("state")) {
+                respond(exchange, 200, browser == null ? READ_ONLY : state);
+            } else {
                 headers.set("Content-Type", "text/html; charset=utf-8");
                 exchange.sendResponseHeaders(200, page.length);
                 exchange.getResponseBody().write(page);
-            } else if (path.equals(url.getPath() + "events")) {
-                stream(exchange);
-            } else {
-                exchange.sendResponseHeaders(404, -1);
             }
+        }
+    }
+
+    private void handleInput(HttpExchange exchange, BrowserInput browser, String route) throws IOException {
+        var headers = exchange.getRequestHeaders();
+        // handle 已匹配 Host 和所有提供的 Origin。写请求还必须有 Origin 与页面专用头。
+        if (!headers.containsKey("Origin") || !List.of("1").equals(headers.get("X-Nami-Inspector"))) {
+            exchange.sendResponseHeaders(403, -1);
+            return;
+        }
+        var types = headers.get("Content-Type");
+        if (types == null || types.size() != 1 || headers.containsKey("Content-Encoding")
+                || !types.getFirst().matches("(?i)application/json(?:\\s*;\\s*charset=utf-8)?")) {
+            exchange.sendResponseHeaders(415, -1);
+            return;
+        }
+        byte[] content = exchange.getRequestBody().readNBytes(MAX_BODY + 1);
+        if (content.length > MAX_BODY) {
+            exchange.sendResponseHeaders(413, -1);
+            return;
+        }
+        try {
+            JsonNode body = INPUT.readTree(UTF_8.newDecoder().decode(ByteBuffer.wrap(content)).toString());
+            if (body == null || !body.isObject()) throw new IllegalArgumentException();
+            switch (route) {
+                case "chat" -> {
+                    if (body.size() != 2 || !body.path("text").isString()) throw new IllegalArgumentException();
+                    long version = browser.submit(revision(body), body.path("text").asString());
+                    if (version >= 0) {
+                        respond(exchange, 202, ("{\"revision\":" + version + "}").getBytes(UTF_8));
+                        return;
+                    }
+                }
+                case "confirm" -> {
+                    if (body.size() != (body.has("note") ? 3 : 2)
+                            || !body.path("id").isString() || !body.path("answer").isString()
+                            || (body.has("note") && !body.path("note").isString())) throw new IllegalArgumentException();
+                    if (browser.confirm(body.path("id").asString(), body.path("answer").asString(),
+                            body.path("note").asString(""))) {
+                        respond(exchange, 200, OK);
+                        return;
+                    }
+                }
+                case "stop" -> {
+                    if (body.size() != 1) throw new IllegalArgumentException();
+                    if (browser.beginStop(revision(body))) {
+                        try {
+                            respond(exchange, 200, OK);
+                        } finally {
+                            browser.close();
+                        }
+                        return;
+                    }
+                }
+            }
+            exchange.sendResponseHeaders(409, -1);
+        } catch (CharacterCodingException | JacksonException | IllegalArgumentException invalid) {
+            exchange.sendResponseHeaders(400, -1);
+        }
+    }
+
+    private static long revision(JsonNode body) {
+        var value = body.path("revision");
+        if (!value.isIntegralNumber() || !value.canConvertToLong() || value.asLong() < 0) {
+            throw new IllegalArgumentException();
+        }
+        return value.asLong();
+    }
+
+    private static void respond(HttpExchange exchange, int code, byte[] bytes) throws IOException {
+        exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+        exchange.sendResponseHeaders(code, bytes.length);
+        try (var out = exchange.getResponseBody()) {
+            out.write(bytes);
         }
     }
 
@@ -172,11 +288,18 @@ public final class LiveInspector implements AutoCloseable {
         var out = exchange.getResponseBody();
         out.write(": connected\n\n".getBytes(UTF_8));
         out.flush();
+        byte[] seen = null;
         try {
             while (true) {
-                Snapshot snapshot = after(cursor);
+                Snapshot snapshot = after(cursor, seen);
                 if (snapshot == null) return;
                 // 只在锁外执行网络 IO。慢浏览器不会挡住模型线程和其他读者。
+                if (snapshot.state() != seen) {
+                    seen = snapshot.state();
+                    out.write("event: state\ndata: ".getBytes(UTF_8));
+                    out.write(seen);
+                    out.write("\n\n".getBytes(UTF_8));
+                }
                 for (byte[] frame : snapshot.data()) out.write(frame);
                 out.flush();
                 cursor = snapshot.lastId();
@@ -188,11 +311,11 @@ public final class LiveInspector implements AutoCloseable {
         }
     }
 
-    private record Snapshot(long lastId, List<byte[]> data) {}
+    private record Snapshot(long lastId, List<byte[]> data, byte[] state) {}
 
-    private synchronized Snapshot after(Long cursor) throws InterruptedException {
+    private synchronized Snapshot after(Long cursor, byte[] seen) throws InterruptedException {
         if (cursor == null && frames.isEmpty()) cursor = lastId;
-        if (!closed && cursor != null && cursor == lastId) wait(15_000);
+        if (!closed && cursor != null && cursor == lastId && seen == state) wait(15_000);
         if (closed) return null;
         // 只复制帧引用，同时取得这批事件的末尾序号。重放中发布的新事件会在下一批送出。
         List<byte[]> data = new ArrayList<>();
@@ -202,8 +325,8 @@ public final class LiveInspector implements AutoCloseable {
             cursor = null;
         }
         data.addAll(cursor == null ? frames.values() : frames.tailMap(cursor, false).values());
-        if (data.isEmpty()) data.add(PING);
-        return new Snapshot(lastId, data);
+        if (data.isEmpty() && seen == state) data.add(PING);
+        return new Snapshot(lastId, data, state);
     }
 
     @Override
@@ -217,6 +340,8 @@ public final class LiveInspector implements AutoCloseable {
             finished.clear();
             notifyAll();
         }
+        // 不持有面板锁时再获取输入锁，避免与 publishState 的加锁顺序相反。
+        if (input != null) input.close();
         workers.shutdownNow();
         server.stop(0);
     }
