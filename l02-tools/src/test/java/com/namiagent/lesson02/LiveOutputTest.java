@@ -24,6 +24,32 @@ class LiveOutputTest {
     private final LiveOutput output = new LiveOutput(out, false, events::add);
 
     @Test
+    void longChineseLineAndJsonFallbackPrintOnceAndOnlyOneErrorEndsTheTurn() throws IOException {
+        String line = "循环计算总和，结果为五十五。".repeat(180);
+        LlmClient model = request -> {
+            output.onModelEvent(LiveOutput.event("request").put("requestId", request.messages().size()));
+            String question = request.messages().getLast().content();
+            if (question.equals("失败")) {
+                output.onModelEvent(LiveOutput.event("error").put("text", "中断"));
+                throw new IllegalStateException("中断");
+            }
+            if (question.equals("分段")) {
+                for (int start = 0; start < line.length(); start += 17) {
+                    output.onModelEvent(LiveOutput.event("delta")
+                            .put("text", line.substring(start, Math.min(line.length(), start + 17))));
+                }
+            }
+            output.onModelEvent(LiveOutput.event("response"));
+            return new ChatResponse(ChatMessage.assistant(line), null);
+        };
+        Agent.runRepl(input("分段\n完整\n失败\nquit\n"), out, model, "test", new ToolRegistry(), output);
+        assertThat(bytes.toString(StandardCharsets.UTF_8)).isEqualTo(
+                "你> " + line + "\n\n你> " + line + "\n\n你> 调用失败 · 中断\n\n你> ");
+        assertThat(events.stream().filter(e -> List.of("done", "error").contains(e.path("type").asString())))
+                .extracting(e -> e.path("text").asString()).containsExactly(line, line, "中断");
+    }
+
+    @Test
     void terminalPrintsOnlyOneAnswerAndPanelReceivesAllToolsAndTurns() throws IOException {
         ToolRegistry tools = new ToolRegistry();
         tools.register("ping", "测试", ToolRegistry.stringParams(), args -> "工具返回");

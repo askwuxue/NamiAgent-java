@@ -1,8 +1,6 @@
 package com.namiagent.common;
 
 import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -30,47 +28,36 @@ public final class OpenAiCompatibleClient implements LlmClient {
             new DefaultPrettyPrinter(new Separators().withObjectNameValueSpacing(Separators.Spacing.AFTER))
                     .withArrayIndenter(DefaultIndenter.SYSTEM_LINEFEED_INSTANCE));
 
-    private final HttpClient httpClient;
-    private final URI endpoint;
-    private final String apiKey;
-    private final Duration requestTimeout;
+    private final ModelHttp http;
+    private final InspectorSession inspector;
+    private final StreamingClient streaming;
 
     public OpenAiCompatibleClient(String apiKey, String baseUrl) {
-        this(apiKey, baseUrl, Duration.ofSeconds(120));
+        this(apiKey, baseUrl, ModelHttp.DEFAULT_TIMEOUT);
     }
 
     public OpenAiCompatibleClient(String apiKey, String baseUrl, Duration requestTimeout) {
-        if (apiKey == null || apiKey.isBlank()) {
-            throw new IllegalArgumentException("apiKey 不能为空");
-        }
-        String cleanBase = (baseUrl == null || baseUrl.isBlank() ? DEFAULT_BASE_URL : baseUrl).strip();
-        while (cleanBase.endsWith("/")) {
-            cleanBase = cleanBase.substring(0, cleanBase.length() - 1);
-        }
-        this.endpoint = URI.create(cleanBase + "/chat/completions");
-        this.apiKey = apiKey;
-        this.requestTimeout = requestTimeout;
-        this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(15))
-                .build();
+        this(new ModelHttp(apiKey, baseUrl, requestTimeout), null);
+    }
+
+    private OpenAiCompatibleClient(ModelHttp http, InspectorSession inspector) {
+        this.http = http;
+        this.inspector = inspector;
+        this.streaming = inspector != null && inspector.enabled() ? new StreamingClient(http, inspector) : null;
     }
 
     /** 按原版约定从环境变量 / .env 读取 API_KEY 和 BASE_URL 构造客户端。 */
     public static OpenAiCompatibleClient fromEnv() {
         String apiKey = Env.require("API_KEY");
         String baseUrl = Env.getOrDefault("BASE_URL", DEFAULT_BASE_URL);
-        return new OpenAiCompatibleClient(apiKey, baseUrl);
+        return new OpenAiCompatibleClient(new ModelHttp(apiKey, baseUrl, ModelHttp.DEFAULT_TIMEOUT),
+                InspectorSession.shared());
     }
 
     @Override
     public ChatResponse create(ChatRequest request) {
-        String requestBody = Json.stringify(request);
-        HttpRequest httpRequest = HttpRequest.newBuilder(endpoint)
-                .timeout(requestTimeout)
-                .header("Content-Type", "application/json")
-                .header("Authorization", "Bearer " + apiKey)
-                .POST(HttpRequest.BodyPublishers.ofString(requestBody, StandardCharsets.UTF_8))
-                .build();
+        if (streaming != null) return inspector.observe(streaming, request);
+        HttpRequest httpRequest = http.post(Json.stringify(request));
 
         int toolCount = request.tools() == null ? 0 : request.tools().size();
         System.out.println("\n>>> 模型请求 ── " + request.messages().size() + " 条消息 · " + toolCount + " 个工具\n"
@@ -78,12 +65,12 @@ public final class OpenAiCompatibleClient implements LlmClient {
 
         HttpResponse<String> response;
         try {
-            response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            response = http.client.send(httpRequest, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("调用模型接口被中断: " + endpoint, e);
+            throw new IllegalStateException("调用模型接口被中断: " + http.endpoint, e);
         } catch (IOException e) {
-            throw new IllegalStateException("调用模型接口网络失败 (" + endpoint + "): " + e.getMessage(), e);
+            throw new IllegalStateException("调用模型接口网络失败 (" + http.endpoint + "): " + e.getMessage(), e);
         }
 
         if (response.statusCode() < 200 || response.statusCode() >= 300) {

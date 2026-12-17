@@ -4,9 +4,11 @@ import com.namiagent.common.ChatMessage;
 import com.namiagent.common.ChatRequest;
 import com.namiagent.common.ChatResponse;
 import com.namiagent.common.Env;
+import com.namiagent.common.InspectorSession;
 import com.namiagent.common.Json;
 import com.namiagent.common.LlmClient;
 import com.namiagent.common.OpenAiCompatibleClient;
+import com.namiagent.common.StreamingClient;
 import com.namiagent.common.ToolCall;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -44,23 +46,12 @@ public final class Agent {
 
         // 不要 close 包装了 System.in 的 BufferedReader，避免意外关掉进程标准输入
         BufferedReader stdin = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
-        try (LiveInspector panel = startInspector(apiKey)) {
+        try (InspectorSession panel = InspectorSession.forTerminal()) {
             boolean interactive = System.console() != null && !"dumb".equals(System.getenv("TERM"));
-            LiveOutput output = new LiveOutput(System.out, interactive, panel == null ? event -> {} : panel::publish);
-            try (StreamingClient client = new StreamingClient(apiKey, baseUrl, output)) {
+            LiveOutput output = new LiveOutput(System.out, interactive, panel);
+            try (StreamingClient client = new StreamingClient(apiKey, baseUrl, output::onModelEvent)) {
                 runRepl(stdin, System.out, client, MODEL, registry, output);
             }
-        }
-    }
-
-    private static LiveInspector startInspector(String apiKey) {
-        try {
-            LiveInspector panel = new LiveInspector(apiKey);
-            System.out.println("实时面板 " + panel.url());
-            return panel;
-        } catch (IOException e) {
-            System.err.println("实时面板启动失败，继续使用终端 · " + e.getMessage());
-            return null;
         }
     }
 
@@ -107,7 +98,7 @@ public final class Agent {
                 if (messages.size() == previousSize + 1) {
                     messages.removeLast();
                 } else if (messages.size() > previousSize) {
-                    detail += "。本轮已有工具调用，请在面板核对结果后再继续。";
+                    detail += "。本轮已有工具调用，请先核对工具结果再继续。";
                 }
                 output.accept(LiveOutput.event("error").put("text", detail));
                 if (Thread.currentThread().isInterrupted()) return;

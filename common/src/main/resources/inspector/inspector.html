@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>实时调用 · 第 2 课 · NamiAgent</title>
+<title>实时调用 · NamiAgent</title>
 <link rel="icon" href="data:,">
 <style>
 :root{color-scheme:light;--paper:#fff;--bg:#f3f6f8;--ink:#162834;--muted:#597080;--line:#dde5ea;--soft:#f5f8fa;--accent:#136654;--wash:#e6f6f1;--focus:#1777b4;--method:#6351a2;--code:#244666;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
@@ -67,18 +67,18 @@ select:disabled{cursor:default}
 <body>
 <header class="bar">
 <div class="wrap between">
-  <div class="flex"><div class="mark"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 13q4-12 9-3t9-2M3 19q4-12 9-3t9-2"/></svg></div><span class="brand">NamiAgent</span><span class="sep"></span><span class="lesson">第 2 课 · 工具调用</span></div>
+  <div class="flex"><div class="mark"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 13q4-12 9-3t9-2M3 19q4-12 9-3t9-2"/></svg></div><span class="brand">NamiAgent</span><span class="sep"></span><span class="lesson">模型调用</span></div>
   <span id="badge" class="tag"><i class="dot"></i><span id="connection">本地 SSE</span></span>
 </div>
 </header>
 <main class="wrap">
   <div class="title between">
-    <div><h1>实时调用</h1><p>在终端输入问题。选择调用或展开字段后，详情会停留在当前调用。</p></div>
-    <select id="turns" aria-label="选择对话轮次" disabled><option>等待第一个问题</option></select>
+    <div><h1>实时调用</h1><p>选择调用或展开字段即可固定详情。</p></div>
+    <select id="turns" aria-label="选择历史记录" disabled><option>等待第一条请求</option></select>
   </div>
-  <section class="terminal" aria-label="本轮对话">
-    <div class="caption between"><span>❯_ &nbsp;终端 · l02-tools</span><span id="elapsed"></span></div>
-    <div class="termline"><span class="leading prompt">你 &gt;</span><span id="question">请在终端输入问题</span></div>
+  <section class="terminal" aria-label="请求概览">
+    <div class="caption between"><span>❯_ &nbsp;当前请求</span><span id="elapsed"></span></div>
+    <div class="termline"><span class="leading prompt">你 &gt;</span><span id="question">等待课程发起请求</span></div>
     <div class="termline"><span class="leading prompt" id="lead">状态</span><span id="termout">等待连接…</span></div>
   </section>
   <div class="grid">
@@ -94,7 +94,7 @@ select:disabled{cursor:default}
     </section>
   </div>
   <details class="panel" id="events">
-    <summary><h2>SSE 事件记录</h2><span class="right small" id="received">本轮 0 条</span></summary>
+    <summary><h2>SSE 事件记录</h2><span class="right small" id="received">0 条</span></summary>
     <div id="frames"></div>
     <button id="more" hidden>更多事件</button>
   </details>
@@ -146,17 +146,19 @@ function section(arrow, title, label = '') {
   box.append(head);
   return box;
 }
-function requestView({model, messages = [], tools = []}) {
+function requestView({model, messages = [], tools}) {
   const box = section('↑', '模型请求', model);
   box.append(field('messages', messages.length + ' 条消息', () =>
     list(messages, (m, i) => field((i + 1) + ' · ' + m.role,
       brief(m.content) || names(m.tool_calls || []) || m.tool_call_id, m))));
-  box.append(field('tools', tools.length + ' 个可用工具', () =>
+  if (tools) box.append(field('tools', tools.length + ' 个可用工具', () =>
     list(tools, t => field(t.function.name, brief(t.function.description), t))));
   return box;
 }
 
+// 有明确轮次的课程按轮组织。其他课程的请求彼此独立，按 requestId 关联交错的片段。
 const historyByTurn = new Map();
+const byRequest = new Map();
 const encoder = new TextEncoder();
 let size = 0, lastId = 0, latest, pinned, shown, selected, updateDetails;
 let pending = false;
@@ -165,19 +167,22 @@ function repaint() {
   pending = true;
   requestAnimationFrame(() => { pending = false; render(); });
 }
-// 只淘汰整轮，正在接收或固定查看的轮次始终保留。
 function trimHistory() {
-  for (const turn of historyByTurn.values()) {
-    if (historyByTurn.size <= 10 && size <= 8 * 1024 * 1024) break;
+  const finished = [...historyByTurn.values()].filter(t => t.end != null).sort((a,b) => a.end - b.end);
+  while (finished.length && (finished.length > 10 || size > 8 * 1024 * 1024)) {
+    const turn = finished.shift();
     if (turn === latest || turn === pinned?.turn) continue;
     historyByTurn.delete(turn.id);
+    for (const step of turn.steps) byRequest.delete(step.requestId);
     size -= turn.size;
     turn.option.remove();
   }
 }
+
 function receive(ev, id, bytes) {
   if (ev.type === 'reset') {
     historyByTurn.clear();
+    byRequest.clear();
     size = lastId = 0;
     pinned = latest = null;
     $('turns').replaceChildren();
@@ -186,24 +191,30 @@ function receive(ev, id, bytes) {
   }
   if (id && id <= lastId) return;
   lastId = id;
-  if (ev.type === 'turn_start') {
-    const option = node('option', '', '第 ' + ev.turn + ' 轮 · ' + brief(ev.text));
-    option.value = ev.turn;
+  const grouped = ev.turn != null;
+  const key = grouped ? ev.turn : ev.requestId;
+  if (ev.type === 'turn_start' || (!grouped && ev.type === 'request')) {
+    const text = grouped ? ev.text : ev.body.messages.findLast(m => m.role === 'user')?.content || '无用户消息';
+    const label = grouped ? '第 ' + key + ' 轮' : '调用 #' + key;
+    const option = node('option', '', label + ' · ' + brief(text));
+    option.value = key;
     if (!latest) $('turns').replaceChildren();
     $('turns').append(option);
-    latest = {id: ev.turn, text: ev.text, at: ev.at, steps: [], events: [], size: 0, option};
-    historyByTurn.set(ev.turn, latest);
+    latest = {id:key, grouped, text, at:ev.at, steps:[], events:[], size:0, option};
+    historyByTurn.set(key, latest);
   }
-  const turn = historyByTurn.get(ev.turn);
+  const turn = historyByTurn.get(key);
   if (!turn) return;
   turn.events.push({ev, id});
   turn.size += bytes;
   size += bytes;
-  trimHistory();
   if (ev.type === 'request') {
-    turn.steps.push({id: ev.step, body: ev.body, at: ev.at, text: '', thought: '', parts: 0, tools: new Map()});
+    const step = {id:ev.step ?? key, requestId:ev.requestId, body:ev.body, at:ev.at,
+      turn, text:'', thought:'', parts:0, tools:[]};
+    turn.steps.push(step);
+    byRequest.set(ev.requestId, step);
   }
-  const step = turn.steps.at(-1);
+  const step = byRequest.get(ev.requestId);
   switch (ev.type) {
     case 'delta':
       step.text += ev.text;
@@ -216,16 +227,28 @@ function receive(ev, id, bytes) {
       step.response = ev;
       step.text = ev.message.content ?? step.text;
       step.thought = ev.message.reasoning_content ?? step.thought;
-      if (!ev.message.tool_calls?.length) step.end = ev.at;
+      if (!grouped) {
+        turn.end = step.end = ev.at;
+        for (const call of ev.message.tool_calls ?? []) {
+          step.tools.push({id:call.id, name:call.function.name, args:call.function.arguments, indirect:true});
+        }
+      } else if (!ev.message.tool_calls?.length) step.end = ev.at;
       break;
+    case 'tool_return': {
+      const matches = step.tools.filter(tool => tool.id === ev.id);
+      if (matches.length === 1) matches[0].result = ev.result;
+      break;
+    }
     case 'tool_start':
-      step.tools.set(ev.id, {name: ev.name, args: ev.args});
+      step.tools.push({id:ev.id, name:ev.name, args:ev.args});
       break;
     case 'tool_result': {
-      const tool = step.tools.get(ev.id);
+      // 第 2 课逐个执行工具，两个调用即使重用了 id 也按各自的开始事件配对。
+      const tool = step.tools.find(t => t.id === ev.id && t.result == null);
+      if (!tool) break;
       tool.result = ev.result;
       tool.failed = /^Error:|^\[exit [1-9]\d*\]/.test(ev.result);
-      if ([...step.tools.values()].filter(t => t.result != null).length >= step.response.message.tool_calls.length) {
+      if (step.tools.filter(t => t.result != null).length >= step.response.message.tool_calls.length) {
         step.end = ev.at;
       }
       break;
@@ -241,6 +264,7 @@ function receive(ev, id, bytes) {
       if (step) step.end ??= ev.at;
       break;
   }
+  trimHistory();
   repaint();
 }
 
@@ -248,7 +272,10 @@ function state(step) {
   if (!step) return '等待请求';
   if (step.error) return '调用失败';
   if (step.end != null) {
-    return [...step.tools.values()].some(t => t.failed) ? '工具报错' : '已完成';
+    if (!step.turn.grouped && step.tools.length) {
+      return step.tools.every(t => t.result != null) ? '已回传' : '模型已请求';
+    }
+    return step.tools.some(t => t.failed) ? '工具报错' : '已完成';
   }
   if (step.response) return '执行工具';
   if (step.text) return '生成中';
@@ -263,15 +290,20 @@ function displayText(el, value, streaming) {
 
 // 选中另一条请求时才重建详情。新片段只更新文字，保留打开的字段和滚动位置。
 function stepView(step) {
-  const response = section('↓', '模型响应');
-  const label = response.querySelector('.mono');
+  const response = node('details', 'section field');
+  response.open = true;
+  const label = node('span', 'small mono right');
+  const summary = node('summary');
+  const heading = node('div', 'label');
+  heading.append(node('i', '', '↓'), '模型响应');
+  summary.append(heading, label);
   const waiting = node('p', 'muted', '等待模型响应…');
   const answer = node('div');
   answer.id = 'answer';
   const reasoning = field('reasoning_content', '', () => node('pre', '', step.thought));
   const error = node('div', 'warning');
-  response.append(waiting, reasoning, answer);
-  const tools = section('↳', '工具执行');
+  const tools = section('↳', step.turn.grouped ? '工具执行' : '工具请求与回传');
+  response.append(summary, waiting, reasoning, answer);
   $('fields').replaceChildren(requestView(step.body), response, tools, error);
   let reported = false;
   const blocks = new Map();
@@ -302,21 +334,22 @@ function stepView(step) {
         response.append(field('usage', hint, u));
       }
     }
-    tools.hidden = !step.tools.size;
-    for (const [id, tool] of step.tools) {
-      if (!blocks.has(id)) {
+    tools.hidden = !step.tools.length;
+    for (const tool of step.tools) {
+      if (!blocks.has(tool)) {
         const block = node('div', 'tool');
         const header = node('div', 'between');
-        header.append(node('span', 'value', tool.name), node('span', 'small', id));
+        header.append(node('span', 'value', tool.name), node('span', 'small', tool.id));
         const args = tool.args;
         const preview = typeof args === 'string' ? args : Object.values(args).map(brief).join(' · ');
-        block.append(header, field('arguments', brief(preview), args), node('p', 'small', '工具执行中…'));
-        blocks.set(id, block);
+        block.append(header, field('arguments', brief(preview), args), node('p', 'small', tool.indirect ? '模型已请求 · 未观察到回传' : '工具执行中…'));
+        blocks.set(tool, block);
         tools.append(block);
       }
-      const block = blocks.get(id);
+      const block = blocks.get(tool);
       if (tool.result != null && block.lastChild.tagName === 'P') {
-        const result = field('result', brief(tool.result) || '空结果', tool.result);
+        const status = tool.indirect ? '已回传' : tool.failed ? '工具报错' : '执行结束';
+        const result = field('result', status + ' · ' + (brief(tool.result) || '空结果'), tool.result);
         if (tool.failed) result.classList.add('warning');
         block.lastChild.replaceWith(result);
       }
@@ -330,22 +363,27 @@ function choose(turn, step) {
 }
 function updateSteps(turn, step) {
   const steps = $('steps');
-  put('count', turn.steps.length + ' 次');
-  for (const [i, item] of turn.steps.entries()) {
+  const items = turn.grouped ? turn.steps : [...byRequest.values()];
+  put('count', items.length + ' 次');
+  if (steps.firstChild?.item !== items[0]) steps.replaceChildren();
+  for (const [i, item] of items.entries()) {
     let button = steps.children[i];
-    if (!button) {
+    if (button?.item !== item) {
+      button?.remove();
       button = node('button', 'step');
       button.append(node('span', 'num', String(item.id).padStart(2, '0')),
         node('b'), node('span', 'stamp'), node('span', 'small'));
-      button.onclick = () => choose(turn, item);
-      steps.append(button);
+      button.item = item;
+      button.onclick = () => choose(item.turn, item);
+      steps.insertBefore(button, steps.children[i] ?? null);
     }
     button.setAttribute('aria-pressed', String(item === step));
     const calls = item.response?.message.tool_calls;
-    const title = calls?.length ? names(calls) : item.response ? '生成回答' : state(item);
+    const title = !item.body.tools ? '无工具请求' : calls?.length ? names(calls) : item.response ? '生成回答' : state(item);
     button.children[1].textContent = title;
     button.children[3].textContent = item.body.messages.length + ' 条消息 · ' + state(item);
   }
+  while (steps.children.length > items.length) steps.lastChild.remove();
   if (!pinned) steps.scrollTop = steps.scrollHeight;
 }
 
@@ -353,7 +391,7 @@ const PAGE = 80;
 let limit;
 function showEvents(turn) {
   const frames = $('frames');
-  put('received', '本轮 ' + turn.events.length + ' 条');
+  put('received', '共 ' + turn.events.length + ' 条');
   if (!$('events').open) return;
   while (frames.childElementCount < Math.min(turn.events.length, limit)) {
     const {ev, id} = turn.events[frames.childElementCount];
@@ -369,8 +407,8 @@ function showEvents(turn) {
 function tick() {
   if (!shown) return;
   put('elapsed', elapsed(shown.at, shown.end));
-  for (const [i, button] of Array.from($('steps').children).entries()) {
-    const step = shown.steps[i];
+  for (const button of $('steps').children) {
+    const step = button.item;
     button.querySelector('.stamp').textContent = elapsed(step.at, step.end);
   }
 }
@@ -379,10 +417,10 @@ function render() {
   const step = pinned?.step ?? turn?.steps.at(-1);
   if (shown !== turn) {
     shown = turn;
-    $('steps').replaceChildren();
+    if (!turn || turn.grouped) $('steps').replaceChildren();
     $('frames').replaceChildren();
     limit = PAGE;
-    put('question', turn?.text ?? '请在终端输入问题');
+    put('question', turn?.text ?? '等待课程发起请求');
     $('question').scrollTop = 0;
   }
   if (selected !== step) {
@@ -393,7 +431,7 @@ function render() {
   $('turns').disabled = !turn;
   $('follow').hidden = !pinned;
   put('msg', !pinned ? '正在跟随最新调用' :
-    latest === turn && step === turn.steps.at(-1) ? '已固定当前调用' : '最新 · 第 ' + latest.id + ' 轮');
+    latest === turn && step === turn.steps.at(-1) ? '已固定当前调用' : latest.grouped ? '最新 · 第 ' + latest.id + ' 轮' : '最新调用 #' + latest.id);
   $('empty').hidden = !!step;
   $('fields').hidden = !step;
   put('empty', turn?.error || (turn ? '等待模型请求' : '等待第一条请求'));
@@ -401,19 +439,19 @@ function render() {
   put('stage', step ? state(step) : turn?.error ? '调用失败' : '等待中');
   $('stage').classList.toggle('warning', !!(step?.error || turn?.error && !step));
   if (!turn) {
-    if (!$('turns').options.length) $('turns').append(node('option', '', '等待第一个问题'));
+    if (!$('turns').options.length) $('turns').append(node('option', '', '等待第一条请求'));
     put('lead', '状态');
     put('termout', '等待终端输入…');
     put('count', '0 次');
-    put('received', '本轮 0 条');
+    put('received', '0 条');
     put('elapsed', '');
     return;
   }
   $('turns').value = turn.id;
-  const last = turn.steps.at(-1);
-  const text = turn.answer ?? last?.text;
-  const runningTool = last && [...last.tools.values()].find(tool => tool.result == null);
-  const progress = runningTool ? '正在执行 ' + runningTool.name : state(last);
+  const last = step;
+  const text = turn.answer && turn.answer !== last?.text && last === turn.steps.at(-1) ? turn.answer : '';
+  const runningTool = last && last.tools.find(tool => !tool.indirect && tool.result == null);
+  const progress = runningTool ? '正在执行 ' + runningTool.name : [last?.body.model, state(last)].filter(Boolean).join(' · ');
   put('lead', turn.error ? '错误' : text ? '回答' : '状态');
   $('termout').classList.toggle('warning', !!turn.error);
   $('termout').classList.toggle('final', !!text);
@@ -434,7 +472,7 @@ document.addEventListener('click', e => {
 });
 $('events').ontoggle = repaint;
 $('more').onclick = () => { limit += PAGE; repaint(); };
-setInterval(() => { if (!shown?.end) tick(); }, 400);
+setInterval(tick, 400);
 
 function connection(text, active) {
   put('connection', text);

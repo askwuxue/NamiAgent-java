@@ -12,6 +12,7 @@ final class LiveOutput implements Consumer<ObjectNode> {
     private final Consumer<ObjectNode> panel;
     private int turn;
     private int step;
+    private long requestId;
     private String currentStatus;
     private boolean printedText;
 
@@ -25,6 +26,11 @@ final class LiveOutput implements Consumer<ObjectNode> {
         return Json.mapper().createObjectNode().put("type", type);
     }
 
+    // runRepl 在恢复上下文后输出一次错误，包括本轮是否已有工具执行的提示。
+    void onModelEvent(ObjectNode event) {
+        if (!"error".equals(event.path("type").asString())) accept(event);
+    }
+
     @Override
     public void accept(ObjectNode event) {
         String type = event.path("type").asString();
@@ -32,11 +38,13 @@ final class LiveOutput implements Consumer<ObjectNode> {
         switch (type) {
             case "turn_start" -> {
                 turn++;
+                requestId = 0;
                 step = 0;
                 printedText = false;
             }
             case "request" -> {
                 step++;
+                requestId = event.path("requestId").asLong(0);
                 printedText = false;
                 status("等待模型");
             }
@@ -68,6 +76,7 @@ final class LiveOutput implements Consumer<ObjectNode> {
                 out.println();
             }
         }
+        if (requestId != 0) event.put("requestId", requestId);
         event.put("turn", turn).put("step", step).put("at", System.currentTimeMillis());
         panel.accept(event);
     }

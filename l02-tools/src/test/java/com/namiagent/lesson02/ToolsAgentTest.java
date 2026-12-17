@@ -35,6 +35,33 @@ class ToolsAgentTest {
     Path tempDir;
 
     @Test
+    void multipleToolResultsStayOnTheOriginalRequestAndAreNotRepeated() throws IOException {
+        List<ObjectNode> trace = new ArrayList<>();
+        var out = new PrintStream(new ByteArrayOutputStream());
+        LiveOutput output = new LiveOutput(out, false, trace::add);
+        ToolRegistry registry = new ToolRegistry();
+        registry.register("ok", "成功", ToolRegistry.stringParams(), args -> "结果");
+        LlmClient model = request -> {
+            boolean first = request.messages().size() == 2;
+            long id = first ? 41 : 42;
+            output.onModelEvent(LiveOutput.event("request").put("requestId", id));
+            ChatMessage message = first
+                    ? ChatMessage.assistant(null, null, List.of(
+                            ToolCall.function("a", "missing", "{}"), ToolCall.function("b", "ok", "{}")))
+                    : ChatMessage.assistant("完成");
+            output.onModelEvent(LiveOutput.event("response").put("requestId", id));
+            return new ChatResponse(message, null);
+        };
+        Agent.runRepl(new BufferedReader(new StringReader("测试\nexit\n")), out, model, "test", registry, output);
+        var tools = trace.stream().filter(e -> e.path("type").asString().startsWith("tool_")).toList();
+        assertThat(tools).extracting(e -> e.path("id").asString()).containsExactly("a", "a", "b", "b");
+        assertThat(tools).allMatch(e -> e.path("requestId").asLong() == 41);
+        assertThat(tools.get(1).path("result").asString()).startsWith("Error:");
+        assertThat(tools.get(3).path("result").asString()).isEqualTo("结果");
+        assertThat(trace.getLast().path("requestId").asLong()).isEqualTo(42);
+    }
+
+    @Test
     void registryPreservesOrderCatchesErrorsAndTruncatesLongOutput() {
         ToolRegistry registry = new ToolRegistry();
         registry.register("first", "第一个工具", ToolRegistry.stringParams("a", "参数A"), args -> "ok:" + args.path("a").asString(""));

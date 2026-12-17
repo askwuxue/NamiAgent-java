@@ -10,9 +10,13 @@ import java.io.OutputStream;
 import java.io.PrintStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.Test;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
@@ -175,6 +179,95 @@ class OpenAiCompatibleClientTest {
                     .hasMessageContaining("invalid api key");
         } finally {
             server.stop(0);
+        }
+    }
+
+    @Test
+    void inspectorDefaultsAndInvalidValues() {
+        assertThat(InspectorSession.enabled("", false)).isFalse();
+        assertThat(InspectorSession.enabled("", true)).isTrue();
+        assertThat(InspectorSession.enabled(" TrUe ", false)).isTrue();
+        assertThat(InspectorSession.enabled(" FALSE ", true)).isFalse();
+        assertThat(InspectorSession.enabled("typo", true)).isFalse();
+    }
+
+    @Test
+    void factoryHonorsEnvironmentAndReusesOnePanel(@TempDir Path dir) throws Exception {
+        HttpServer model = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var requests = new java.util.concurrent.ConcurrentLinkedQueue<JsonNode>();
+        model.createContext("/chat/completions", exchange -> {
+            try (exchange) {
+                requests.add(Json.parse(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
+                byte[] reply = """
+                        {"choices":[{"message":{"role":"assistant","content":"仅由调用方显示"}}]}
+                        """.getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, reply.length);
+                exchange.getResponseBody().write(reply);
+            }
+        });
+        model.start();
+        try {
+            int port = model.getAddress().getPort();
+            String config = "API_KEY=test-only-local-key\nBASE_URL=http://127.0.0.1:" + port + "\n";
+            Files.writeString(dir.resolve(".env"), config);
+            assertThat(probe(dir, "", "", "shared")).contains(">>> 模型请求", "<<< 模型响应")
+                    .doesNotContain("实时面板");
+            assertThat(requests.remove().has("stream")).isFalse();
+            assertThat(probe(dir, "", "", "terminal")).containsOnlyOnce("实时面板 http://127.0.0.1:");
+            Files.writeString(dir.resolve(".env"), config + "NAMI_INSPECTOR=true\n");
+            assertThat(probe(dir, "", "", "shared")).containsOnlyOnce("实时面板 http://127.0.0.1:")
+                    .containsOnlyOnce("仅由调用方显示").doesNotContain(">>>", "<<<");
+            assertThat(requests.remove().path("stream").asBoolean()).isTrue();
+            assertThat(probe(dir, " false ", "bad", "terminal")).doesNotContain("实时面板", "NAMI_INSPECTOR_PORT");
+            assertThat(probe(dir, "FALSE", "bad", "shared")).contains(">>> 模型请求")
+                    .doesNotContain("实时面板", "NAMI_INSPECTOR_PORT");
+            assertThat(requests.remove().has("stream")).isFalse();
+            for (String invalid : List.of("0", "65536", "abc", String.valueOf(port))) {
+                String output = probe(dir, "true", invalid, "shared");
+                assertThat(output).containsOnlyOnce("继续使用终端").containsOnlyOnce("仅由调用方显示")
+                        .doesNotContain("实时面板 http", ">>>", "<<<");
+                assertThat(requests.remove().path("stream").asBoolean()).isTrue();
+            }
+            assertThat(requests).isEmpty();
+        } finally {
+            model.stop(0);
+        }
+    }
+
+    // 用独立 JVM 从临时工作目录向上查找 .env，不改测试进程或仓库内的配置。
+    private static String probe(Path dir, String flag, String port, String mode) throws Exception {
+        Path cwd = Files.createDirectories(dir.resolve("work"));
+        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp", System.getProperty("java.class.path"), Probe.class.getName(), mode)
+                .directory(cwd.toFile()).redirectErrorStream(true);
+        var env = process.environment();
+        for (String name : List.of("API_KEY", "BASE_URL", "TG_BOT_TOKEN")) env.remove(name);
+        env.put("NAMI_INSPECTOR", flag);
+        env.put("NAMI_INSPECTOR_PORT", port);
+        var child = process.start();
+        try {
+            assertThat(child.waitFor(10, TimeUnit.SECONDS)).isTrue();
+            String output = new String(child.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            assertThat(child.exitValue()).as(output).isZero();
+            return output;
+        } finally {
+            child.destroyForcibly();
+        }
+    }
+
+    public static class Probe {
+        public static void main(String[] args) {
+            if (args[0].equals("terminal")) {
+                try (var panel = InspectorSession.forTerminal()) {
+                    return;
+                }
+            }
+            new OpenAiCompatibleClient("explicit", null);
+            OpenAiCompatibleClient.fromEnv();
+            var client = OpenAiCompatibleClient.fromEnv();
+            System.out.println(client.create(ChatRequest.withoutTools("m", List.of(ChatMessage.user("hi"))))
+                    .message().content());
         }
     }
 }
