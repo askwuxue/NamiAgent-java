@@ -127,7 +127,7 @@ public final class Memory {
                 "search_sessions",
                 "用关键词搜索过去所有会话的原文，找回之前聊过的内容。query 用空格分隔多个关键词，全部命中才算。",
                 searchParams,
-                args -> searchSessions(stringArg(args, "query")));
+                args -> searchSessions(Json.requireNonEmptyString(args, "query")));
     }
 
     // ---------- 工具实现（公开给测试直调） ----------
@@ -252,13 +252,5 @@ public final class Memory {
         } catch (IOException e) {
             return 0L;
         }
-    }
-
-    private static String stringArg(ObjectNode args, String field) {
-        JsonNode node = args.path(field);
-        if (!node.isString() || node.asString().isEmpty()) {
-            throw new IllegalArgumentException("缺少字符串参数 '" + field + "'");
-        }
-        return node.asString();
     }
 }

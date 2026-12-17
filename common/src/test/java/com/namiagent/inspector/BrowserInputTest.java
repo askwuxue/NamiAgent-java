@@ -3,6 +3,7 @@ package com.namiagent.inspector;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.namiagent.interaction.Confirmations;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -57,7 +58,8 @@ class BrowserInputTest {
     void onlyAllowedChoicesReachTheCourseAndIdenticalOperationsHaveDistinctIds() throws Exception {
         var input = running(10_000);
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            var first = pool.submit(() -> input.ask("run_shell", "echo ok", false));
+            var first = pool.submit(() -> Confirmations.browser(input, "run_shell", "echo ok",
+                    false, BrowserInput.Reply::new));
             var pending = snapshots.take().path("pending");
             assertThat(pending.path("rememberable").asBoolean()).isFalse();
             var oldId = pending.path("id").asString();

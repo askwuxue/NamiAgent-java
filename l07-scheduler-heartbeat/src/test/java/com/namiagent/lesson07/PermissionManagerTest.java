@@ -273,6 +273,9 @@ class PermissionManagerTest {
         assertThat(registry.execute("write_file", args("{\"path\":\"sub/hello.txt\",\"content\":\"你好 Nami\"}")))
                 .isEqualTo("已写入 sub/hello.txt（7 字符）");
         assertThat(registry.execute("read_file", args("{\"path\":\"sub/hello.txt\"}"))).isEqualTo("你好 Nami");
+        assertThat(registry.execute("write_file", args("{\"path\":\"sub/empty.txt\",\"content\":\"\"}")))
+                .isEqualTo("已写入 sub/empty.txt（0 字符）");
+        assertThat(Files.size(workspace.resolve("sub/empty.txt"))).isZero();
         assertThat(registry.execute("list_dir", args("{\"path\":\".\"}"))).isEqualTo("sub/");
 
         // 2. 越界路径即使绕过了权限检查，工具层也会拦下（双保险）

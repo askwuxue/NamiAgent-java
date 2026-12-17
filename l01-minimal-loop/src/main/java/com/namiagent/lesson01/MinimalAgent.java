@@ -170,9 +170,7 @@ public final class MinimalAgent {
     }
 
     private static boolean confirmInTerminal(String command) {
-        if (System.console() == null) {
-            // 非交互环境（例如后台管道且无控制台）如果 stdin 也没输入，readLine 会返 null 并安全拒绝
-        }
+        // 本课带参运行时也接受管道输入，仅明确答 y 才执行。
         System.out.print("\n[需要确认] 执行命令：" + command + "\n允许？(y/n) ");
         System.out.flush();
         try {

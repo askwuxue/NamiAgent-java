@@ -72,7 +72,7 @@ public final class SubAgentTools {
                         + "每个有副作用的操作照样需要用户确认。适合：要读很多内容但只需要结论的任务。",
                 delegateParams,
                 args -> delegate(
-                        stringArg(args, "task"),
+                        Json.requireNonEmptyString(args, "task"),
                         args.path("kind").isString() ? args.path("kind").asString() : "explore"));
 
         ObjectNode parallelParams = Json.mapper().createObjectNode();
@@ -194,14 +194,6 @@ public final class SubAgentTools {
             result = result.substring(0, RESULT_LIMIT) + "\n...（子 Agent 的结论过长，已截断）";
         }
         return "[" + tag + " 的结论]\n" + result;
-    }
-
-    private static String stringArg(ObjectNode args, String field) {
-        JsonNode node = args.path(field);
-        if (!node.isString() || node.asString().isEmpty()) {
-            throw new IllegalArgumentException("缺少字符串参数 '" + field + "'");
-        }
-        return node.asString();
     }
 
     private static List<String> stringList(JsonNode node) {

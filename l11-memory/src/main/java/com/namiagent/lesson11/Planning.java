@@ -62,7 +62,8 @@ public final class Planning {
         itemProps.putObject("step").put("type", "string");
         ObjectNode statusProp = itemProps.putObject("status");
         statusProp.put("type", "string");
-        statusProp.putArray("enum").add("pending").add("in_progress").add("completed");
+        var statuses = statusProp.putArray("enum");
+        STATUS.keySet().forEach(statuses::add);
         item.putArray("required").add("step").add("status");
         updateParams.putArray("required").add("steps");
 
@@ -74,19 +75,11 @@ public final class Planning {
                 updateParams,
                 args -> updatePlan(args.path("steps")));
 
-        ObjectNode submitParams = Json.mapper().createObjectNode();
-        submitParams.put("type", "object");
-        submitParams.putObject("properties")
-                .putObject("plan")
-                .put("type", "string")
-                .put("description", "分步骤的完整计划，写清要改哪些文件、怎么验证");
-        submitParams.putArray("required").add("plan");
-
         registry.register(
                 "submit_plan",
                 "计划模式下使用：提交完整的执行计划给用户审批。批准后退出计划模式，可以开始修改。",
-                submitParams,
-                args -> submitPlan(stringArg(args, "plan")));
+                ToolRegistry.stringParams("plan", "分步骤的完整计划，写清要改哪些文件、怎么验证"),
+                args -> submitPlan(Json.requireNonEmptyString(args, "plan")));
     }
 
     // ---------- 工具实现（公开给测试直调） ----------
@@ -162,13 +155,5 @@ public final class Planning {
             lines.add(STATUS.get(s.status()) + " " + s.step());
         }
         return String.join("\n", lines);
-    }
-
-    private static String stringArg(ObjectNode args, String field) {
-        JsonNode node = args.path(field);
-        if (!node.isString() || node.asString().isEmpty()) {
-            throw new IllegalArgumentException("缺少字符串参数 '" + field + "'");
-        }
-        return node.asString();
     }
 }

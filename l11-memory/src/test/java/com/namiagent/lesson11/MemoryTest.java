@@ -112,6 +112,15 @@ class MemoryTest {
     // ---------- 会话检索 ----------
 
     @Test
+    void searchDistinguishesEmptyQueryFromWhitespace() throws IOException {
+        var tools = session("search").registry();
+        assertThat(tools.execute("search_sessions", args("{\"query\":\"\"}")))
+                .isEqualTo("Error: IllegalArgumentException: 缺少字符串参数 'query'");
+        assertThat(tools.execute("search_sessions", args("{\"query\":\"  \"}")))
+                .isEqualTo("Error: query 不能为空");
+    }
+
+    @Test
     void searchSessions() throws IOException {
         Context.saveSession(sessionDir, "old-chat", List.of(
                 ChatMessage.system("s"),
@@ -120,6 +129,22 @@ class MemoryTest {
         String out = Memory.searchSessions("连接池 超时");
         assertThat(out).contains("old-chat · assistant", "50");
         assertThat(Memory.searchSessions("完全无关的词")).startsWith("没有找到");
+    }
+
+    @Test
+    void refusingFirstMemoryStillLeavesSearchableChatHistory() throws IOException {
+        Session current = new Session("default", workspace, sessionDir, NO, true);
+        var remember = ToolCall.function("add", "remember", "{\"action\":\"add\",\"text\":\"演示色为青竹绿\"}");
+        AgentRunner.runBrowserTurn(current, "记住演示色为青竹绿", request -> {
+            if (request.messages().size() == 2) {
+                return new ChatResponse(ChatMessage.assistant(null, null, List.of(remember)), null);
+            }
+            assertThat(request.messages().getLast().content()).contains("权限拒绝");
+            return new ChatResponse(ChatMessage.assistant("已取消"), null);
+        });
+        assertThat(Memory.MEMORY_FILE).doesNotExist();
+        assertThat(session("new").messages().getFirst().content()).doesNotContain("青竹绿");
+        assertThat(Memory.searchSessions("青竹绿")).contains("default · user");
     }
 
     @Test

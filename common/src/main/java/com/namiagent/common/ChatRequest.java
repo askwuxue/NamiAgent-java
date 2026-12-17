@@ -7,8 +7,8 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * 发往 /chat/completions 的请求载荷。
  *
- * 注意：当 tools 为 null 时（例如第 4 课 compact 压缩对话摘要），JSON 中不输出 "tools" 键；
- * 网页端 TracingLlmClient 也通过 tools() == null 来区分 purpose="summary" 与 purpose="step"。
+ * 第 4 课的 compact 用 withoutTools 请求对话摘要。tools 为 null 时，
+ * JSON 省略该字段，面板可据此识别未提供工具的请求。
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record ChatRequest(

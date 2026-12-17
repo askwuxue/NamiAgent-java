@@ -8,11 +8,11 @@ import com.namiagent.common.ChatResponse;
 import com.namiagent.common.Json;
 import com.namiagent.common.LlmClient;
 import com.namiagent.common.Usage;
+import com.namiagent.lesson08.TelegramBotTest.FakeChannel;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Set;
@@ -50,33 +50,6 @@ class SchedulerTest {
         ObjectNode args = Json.mapper().createObjectNode();
         args.put("command", cmd);
         return args;
-    }
-
-    /** 与 TelegramBotTest 相同的内存假渠道（快照课各留一份，便于独立阅读）。 */
-    static final class FakeChannel implements ChatChannel {
-        final List<Send> sent = new ArrayList<>();
-
-        record Send(long chatId, String text) {
-        }
-
-        @Override
-        public List<Incoming> fetch(Long timeoutSeconds) {
-            return List.of();
-        }
-
-        @Override
-        public List<Incoming> poll(Long timeoutSeconds) {
-            return List.of();
-        }
-
-        @Override
-        public void send(long chatId, String text) {
-            sent.add(new Send(chatId, text));
-        }
-
-        @Override
-        public void buffer(Incoming message) {
-        }
     }
 
     // ---------- 时间规则 ----------
@@ -156,6 +129,22 @@ class SchedulerTest {
     }
 
     // ---------- 工具入口 ----------
+
+    @Test
+    void scheduleArgumentsRejectEmptyStringsButPreserveWhitespace() {
+        ToolRegistry registry = new ToolRegistry();
+        Scheduler.registerTools(registry);
+        for (String invalid : List.of("{}", "{\"spec\":42}", "{\"spec\":\"\"}")) {
+            assertThat(registry.execute("schedule_task", args(invalid)))
+                    .isEqualTo("Error: IllegalArgumentException: 缺少字符串参数 'spec'");
+        }
+        assertThat(registry.execute("schedule_task", args("{\"spec\":\"every 5m\",\"prompt\":\"\"}")))
+                .isEqualTo("Error: IllegalArgumentException: 缺少字符串参数 'prompt'");
+        assertThat(registry.execute("cancel_task", args("{\"task_id\":false}")))
+                .isEqualTo("Error: IllegalArgumentException: 缺少字符串参数 'task_id'");
+        assertThat(registry.execute("schedule_task", args("{\"spec\":\"every 5m\",\"prompt\":\"  \"}")))
+                .isEqualTo("Error: 只能在消息渠道里创建定时任务");
+    }
 
     @Test
     void scheduleToolNeedsChat() {

@@ -15,7 +15,7 @@
 [![GitHub stars](https://img.shields.io/github/stars/aa1143/NamiAgent?style=social)](https://github.com/aa1143/NamiAgent/stargazers)
 [![X](https://img.shields.io/badge/@antiAIvo-000000?logo=x&logoColor=white)](https://x.com/antiAIvo)
 
-[图文教程](https://namiai.tech/agent/) · [快速开始](#快速开始) · [在线可视化](https://namiai.tech/matrix/agent/) · [作者 𝕏](https://x.com/antiAIvo)
+[图文教程](https://namiai.tech/agent/) · [快速开始](#快速开始) · [Java 课程阅读指南](#java-lessons) · [在线可视化](https://namiai.tech/matrix/agent/) · [作者 𝕏](https://x.com/antiAIvo)
 
 <table>
 <tr>
@@ -113,9 +113,31 @@ python agent.py
 cd lessons/lesson-11 && pytest -q
 ```
 
+<a id="java-lessons"></a>
+
+## Java 课程阅读指南
+
+每课都可以独立运行。打开对应指南，从 `main` 跟一次调用，再用临时目录做练习。学过前一课时，按指南只读本课发生变化的方法即可。
+
+| 课程 | 带着这个问题读 |
+|---|---|
+| [01 · 最小循环](l01-minimal-loop/README.md) | 读一次文件为什么需要多次调用模型？ |
+| [02 · 工具注册表](l02-tools/README.md) | 工具说明、实际执行和结果怎样对应？ |
+| [03 · 权限](l03-permissions/README.md) | 拒绝写入后，模型能看到什么？ |
+| [04 · 上下文](l04-context/README.md) | 程序重启后如何继续，长对话怎样压缩？ |
+| [05 · 技能](l05-skills/README.md) | 技能目录和正文分别什么时候发给模型？ |
+| [06 · 聊天渠道](l06-chat-apps/README.md) | 同一个执行循环怎样服务不同的聊天？ |
+| [07 · 定时任务与心跳](l07-scheduler-heartbeat/README.md) | 谁在无人值守时授权，什么情况下保持静默？ |
+| [08 · MCP](l08-mcp/README.md) | 如何发现另一个进程的工具并调用它？ |
+| [09 · 子 Agent](l09-subagents/README.md) | 并行调查如何隔离对话、按序汇总结论？ |
+| [10 · 计划](l10-planning/README.md) | 批准计划后，写文件为什么还要确认？ |
+| [11 · 长期记忆](l11-memory/README.md) | 搜到历史对话和记住一条偏好有什么区别？ |
+
+准备 JDK 21，在环境变量或仓库根目录的 `.env` 里设置 `API_KEY`。如需其他兼容服务，可配置 `BASE_URL` 和 `MODEL`。前两课在临时目录启动时，请用环境变量传入配置。运行 `./mvnw verify` 可在不调用真实模型的情况下验证全部课程。
+
 ## Java 课程的实时调用面板
 
-在 Java 21 环境下配置好 `API_KEY`，从仓库根目录启动课程。第 2 课默认使用网页，其他课可以在命令前加 `NAMI_INSPECTOR=true`。
+从仓库根目录启动课程。第 2 课默认使用网页，其他课可以在命令前加 `NAMI_INSPECTOR=true`。
 
 ```sh
 ./mvnw -pl l02-tools -am compile exec:java

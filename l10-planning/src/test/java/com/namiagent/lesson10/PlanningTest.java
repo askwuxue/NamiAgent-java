@@ -151,6 +151,29 @@ class PlanningTest {
     // ---------- 入参校验 ----------
 
     @Test
+    void planSchemasMatchValidationOrderAndRequirePlanText() {
+        ToolRegistry registry = new ToolRegistry();
+        Planning.registerTools(registry);
+        var schemas = registry.getSchemas();
+        var update = schemas.getFirst().path("function");
+        assertThat(update.path("name").asString()).isEqualTo("update_plan");
+        var statuses = update.path("parameters").path("properties").path("steps")
+                .path("items").path("properties").path("status").path("enum");
+        assertThat(statuses).isEqualTo(Json.parse("[\"pending\",\"in_progress\",\"completed\"]"));
+        assertThat(Planning.updatePlan(Json.parse("[{\"step\":\"a\",\"status\":\"done\"}]")))
+                .endsWith("status 只能是 pending, in_progress, completed");
+
+        var submit = schemas.getLast().path("function");
+        assertThat(submit.path("name").asString()).isEqualTo("submit_plan");
+        assertThat(submit.path("parameters")).isEqualTo(Json.parse("""
+                {"type":"object","properties":{"plan":{"type":"string",
+                "description":"分步骤的完整计划，写清要改哪些文件、怎么验证"}},"required":["plan"]}
+                """));
+        assertThat(registry.execute("submit_plan", args("{\"plan\":\"\"}")))
+                .isEqualTo("Error: IllegalArgumentException: 缺少字符串参数 'plan'");
+    }
+
+    @Test
     void updatePlanValidation() throws IOException {
         Session s = session("p4");
         RunContext.CURRENT.set(new RunContext.Ctx(s, null, "m", msg -> {
@@ -158,7 +181,6 @@ class PlanningTest {
         try {
             String two = "[{\"step\":\"a\",\"status\":\"in_progress\"},{\"step\":\"b\",\"status\":\"in_progress\"}]";
             assertThat(Planning.updatePlan(Json.parse(two))).startsWith("Error");
-            assertThat(Planning.updatePlan(Json.parse("[{\"step\":\"a\",\"status\":\"done\"}]"))).startsWith("Error");
         } finally {
             RunContext.CURRENT.remove();
         }

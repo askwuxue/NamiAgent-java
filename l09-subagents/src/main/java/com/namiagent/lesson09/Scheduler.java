@@ -1,7 +1,6 @@
 package com.namiagent.lesson09;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.namiagent.common.Env;
 import com.namiagent.common.Json;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -275,8 +274,8 @@ public final class Scheduler {
                         + "allow 是逗号分隔的预授权工具，只能从 fetch_url、write_file 中选，可以为空。",
                 scheduleParams,
                 args -> scheduleTask(
-                        requireNonEmpty(args, "spec"),
-                        requireNonEmpty(args, "prompt"),
+                        Json.requireNonEmptyString(args, "spec"),
+                        Json.requireNonEmptyString(args, "prompt"),
                         args.path("kind").isString() ? args.path("kind").asString() : "task",
                         args.path("allow").isString() ? args.path("allow").asString() : ""));
 
@@ -301,7 +300,7 @@ public final class Scheduler {
                 "取消一个定时任务。",
                 cancelParams,
                 args -> {
-                    String taskId = requireNonEmpty(args, "task_id");
+                    String taskId = Json.requireNonEmptyString(args, "task_id");
                     return scheduler().remove(taskId, currentChatId())
                             ? "已取消 " + taskId
                             : "Error: 没有找到任务 " + taskId;
@@ -333,13 +332,5 @@ public final class Scheduler {
         } catch (IllegalArgumentException e) {
             return "Error: " + e.getMessage();
         }
-    }
-
-    private static String requireNonEmpty(ObjectNode args, String field) {
-        var node = args.path(field);
-        if (!node.isString() || node.asString().isEmpty()) {
-            throw new IllegalArgumentException("缺少字符串参数 '" + field + "'");
-        }
-        return node.asString();
     }
 }

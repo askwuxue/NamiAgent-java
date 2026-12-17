@@ -26,8 +26,6 @@ public final class Session {
     private int promptTokens;
     /** 第 9 课：能用哪些工具（null 表示全部）。模型只能看见这份清单里的 schema，越界请求会被 handleCall 拒绝。 */
     private final Set<String> allowedTools;
-    /** 第 9 课：自定义 system prompt（子 Agent 用，null 用默认）。 */
-    private final String system;
     /** 第 9 课：派生层级（主 Agent 0，子 Agent 1，防套娃）。 */
     private final int depth;
     /** 第 10 课：最新一版待办清单（内存中，不落盘，对应原版 Session.plan）。 */
@@ -51,7 +49,6 @@ public final class Session {
         this.persist = persist;
         this.sessionDir = sessionDir;
         this.allowedTools = allowedTools != null ? Set.copyOf(allowedTools) : null;
-        this.system = system;
         this.depth = depth;
 
         List<ChatMessage> saved = persist ? Context.loadSession(sessionDir, name).orElse(null) : null;

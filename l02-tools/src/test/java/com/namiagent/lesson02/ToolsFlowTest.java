@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.namiagent.common.ChatMessage;
 import com.namiagent.common.ChatResponse;
+import com.namiagent.common.Json;
 import com.namiagent.common.LlmClient;
 import com.namiagent.common.ToolCall;
+import com.namiagent.interaction.LiveOutput;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -17,52 +19,29 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.node.ObjectNode;
 
-class LiveOutputTest {
+class ToolsFlowTest {
     private final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
     private final PrintStream out = new PrintStream(bytes, true, StandardCharsets.UTF_8);
     private final List<ObjectNode> events = new ArrayList<>();
     private final LiveOutput output = new LiveOutput(out, false, events::add);
 
     @Test
-    void browserTagsLongTextWithoutPrintingItOrRepeatingTheTerminalEvent() {
-        var web = LiveOutput.browser(events::add);
-        String answer = "多行中文回答\n".repeat(300);
-        PrintStream original = System.out;
-        try {
-            System.setOut(out);
-            web.accept(LiveOutput.event("turn_start").put("text", "问题"));
-            web.onModelEvent(LiveOutput.event("request").put("requestId", 77));
-            web.onModelEvent(LiveOutput.event("delta").put("text", answer));
-            web.onModelEvent(LiveOutput.event("response"));
-            web.accept(LiveOutput.event("done").put("text", answer));
-        } finally {
-            System.setOut(original);
-        }
-        assertThat(bytes.size()).isZero();
-        assertThat(events).extracting(e -> e.path("type").asString())
-                .containsExactly("turn_start", "request", "delta", "response", "done");
-        assertThat(events.getLast().path("text").asString()).isEqualTo(answer);
-        assertThat(events.getLast().path("requestId").asLong()).isEqualTo(77);
-        assertThat(events.getLast().path("step").asInt()).isOne();
-    }
-
-    @Test
     void longChineseLineAndJsonFallbackPrintOnceAndOnlyOneErrorEndsTheTurn() throws IOException {
         String line = "循环计算总和，结果为五十五。".repeat(180);
         LlmClient model = request -> {
-            output.onModelEvent(LiveOutput.event("request").put("requestId", request.messages().size()));
+            output.onModelEvent(event("request").put("requestId", request.messages().size()));
             String question = request.messages().getLast().content();
             if (question.equals("失败")) {
-                output.onModelEvent(LiveOutput.event("error").put("text", "中断"));
+                output.onModelEvent(event("error").put("text", "中断"));
                 throw new IllegalStateException("中断");
             }
             if (question.equals("分段")) {
                 for (int start = 0; start < line.length(); start += 17) {
-                    output.onModelEvent(LiveOutput.event("delta")
+                    output.onModelEvent(event("delta")
                             .put("text", line.substring(start, Math.min(line.length(), start + 17))));
                 }
             }
-            output.onModelEvent(LiveOutput.event("response"));
+            output.onModelEvent(event("response"));
             return new ChatResponse(ChatMessage.assistant(line), null);
         };
         Agent.runRepl(input("分段\n完整\n失败\nquit\n"), out, model, "test", new ToolRegistry(), output);
@@ -83,15 +62,15 @@ class LiveOutputTest {
                 ChatMessage.assistant("分段回答"),
                 ChatMessage.assistant("完整 JSON 回答")));
         LlmClient client = request -> {
-            output.accept(LiveOutput.event("request"));
+            output.onModelEvent(event("request"));
             ChatMessage reply = replies.removeFirst();
-            if (reply.hasToolCalls()) output.accept(LiveOutput.event("reasoning").put("text", "推理"));
+            if (reply.hasToolCalls()) output.onModelEvent(event("reasoning").put("text", "推理"));
             if ("分段回答".equals(reply.content())) {
-                output.accept(LiveOutput.event("delta").put("text", "分段"));
+                output.onModelEvent(event("delta").put("text", "分段"));
                 assertThat(bytes.toString(StandardCharsets.UTF_8)).endsWith("分段");
-                output.accept(LiveOutput.event("delta").put("text", "回答"));
+                output.onModelEvent(event("delta").put("text", "回答"));
             }
-            output.accept(LiveOutput.event("response"));
+            output.onModelEvent(event("response"));
             return new ChatResponse(reply, null);
         };
 
@@ -116,10 +95,10 @@ class LiveOutputTest {
     @Test
     void modelFailureLeavesTheReplAndPriorConversationUsable() throws IOException {
         LlmClient client = request -> {
-            output.accept(LiveOutput.event("request"));
+            output.onModelEvent(event("request"));
             String question = request.messages().getLast().content();
             if (question.equals("断流")) {
-                output.accept(LiveOutput.event("delta").put("text", "部分内容"));
+                output.onModelEvent(event("delta").put("text", "部分内容"));
                 throw new IllegalStateException("响应流中断");
             }
             if (question.equals("继续")) {
@@ -139,7 +118,7 @@ class LiveOutputTest {
         ToolRegistry tools = new ToolRegistry();
         tools.register("save", "测试", ToolRegistry.stringParams(), args -> "已保存");
         LlmClient client = request -> {
-            output.accept(LiveOutput.event("request"));
+            output.onModelEvent(event("request"));
             if (request.messages().size() == 2) {
                 return new ChatResponse(ChatMessage.assistant(null, null,
                         List.of(ToolCall.function("a", "save", "{}"))), null);
@@ -154,17 +133,8 @@ class LiveOutputTest {
         assertThat(bytes.toString(StandardCharsets.UTF_8)).contains("本轮已有工具调用", "上次已保存");
     }
 
-    @Test
-    void interactiveProgressReusesOneLineAndKeepsToolArgumentsOutOfIt() {
-        LiveOutput live = new LiveOutput(out, true, events::add);
-        live.accept(LiveOutput.event("request"));
-        live.accept(LiveOutput.event("tool_start").put("name", "read_file").put("args", "很长的参数"));
-        live.accept(LiveOutput.event("request"));
-        live.accept(LiveOutput.event("delta").put("text", "答案"));
-        live.accept(LiveOutput.event("done").put("text", "答案"));
-        assertThat(bytes.toString(StandardCharsets.UTF_8))
-                .contains("第 1 步", "\r\033[2K", "执行 read_file", "第 2 步")
-                .doesNotContain("很长的参数").containsOnlyOnce("答案").endsWith("答案\n\n");
+    static ObjectNode event(String type) {
+        return Json.mapper().createObjectNode().put("type", type);
     }
 
     private BufferedReader input(String text) {

@@ -136,6 +136,23 @@ class TelegramBotTest {
                 .containsExactly("system");   // 回滚到只剩 system
     }
 
+    @Test
+    void eachChatKeepsItsOwnHistoryAcrossMessages() throws IOException, InterruptedException {
+        FakeChannel channel = new FakeChannel();
+        TelegramBot bot = new TelegramBot(channel,
+                request -> new ChatResponse(ChatMessage.assistant("收到"), new Usage(100, 10)),
+                Set.of(7L, 8L), tempDir, sessionDir);
+
+        bot.handleMessage(7, 7, "我选蓝色");
+        bot.handleMessage(8, 8, "我选红色");
+        bot.handleMessage(7, 7, "我选了什么？");
+
+        assertThat(bot.sessions().get(7L).messages()).extracting(ChatMessage::content)
+                .containsSubsequence("我选蓝色", "收到", "我选了什么？").doesNotContain("我选红色");
+        assertThat(Context.loadSession(sessionDir, "tg-8").orElseThrow()).extracting(ChatMessage::content)
+                .contains("我选红色").doesNotContain("我选蓝色", "我选了什么？");
+    }
+
     // ---------- /reset（规格要求补充） ----------
 
     @Test

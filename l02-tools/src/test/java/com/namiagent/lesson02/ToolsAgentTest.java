@@ -1,5 +1,6 @@
 package com.namiagent.lesson02;
 
+import static com.namiagent.lesson02.ToolsFlowTest.event;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -10,6 +11,7 @@ import com.namiagent.common.Json;
 import com.namiagent.common.LlmClient;
 import com.namiagent.common.ToolCall;
 import com.namiagent.common.Usage;
+import com.namiagent.interaction.LiveOutput;
 import com.sun.net.httpserver.HttpServer;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
@@ -43,14 +45,14 @@ class ToolsAgentTest {
         registry.register("test", "测试", ToolRegistry.stringParams(), args -> "已执行");
         var history = Agent.newSession();
         LlmClient model = request -> {
-            output.onModelEvent(LiveOutput.event("request").put("requestId", request.messages().size()));
+            output.onModelEvent(event("request").put("requestId", request.messages().size()));
             if (request.messages().size() == 2) {
                 assertThat(request.messages().getLast().content()).isEqualTo("第一行\n第二行");
                 return new ChatResponse(ChatMessage.assistant(null, null,
                         List.of(ToolCall.function("one", "test", "{}"))), null);
             }
             if (request.messages().getLast().role().equals("tool")) {
-                output.onModelEvent(LiveOutput.event("error").put("text", "断流"));
+                output.onModelEvent(event("error").put("text", "断流"));
                 throw new IllegalStateException("断流");
             }
             assertThat(request.messages().get(3)).isEqualTo(ChatMessage.tool("one", "已执行"));
@@ -76,12 +78,12 @@ class ToolsAgentTest {
         LlmClient model = request -> {
             boolean first = request.messages().size() == 2;
             long id = first ? 41 : 42;
-            output.onModelEvent(LiveOutput.event("request").put("requestId", id));
+            output.onModelEvent(event("request").put("requestId", id));
             ChatMessage message = first
                     ? ChatMessage.assistant(null, null, List.of(
                             ToolCall.function("a", "missing", "{}"), ToolCall.function("b", "ok", "{}")))
                     : ChatMessage.assistant("完成");
-            output.onModelEvent(LiveOutput.event("response").put("requestId", id));
+            output.onModelEvent(event("response").put("requestId", id));
             return new ChatResponse(message, null);
         };
         Agent.runRepl(new BufferedReader(new StringReader("测试\nexit\n")), out, model, "test", registry, output);

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.namiagent.common.ChatMessage;
 import com.namiagent.common.ChatRequest;
 import com.namiagent.common.ChatResponse;
+import com.namiagent.common.Json;
 import com.namiagent.common.LlmClient;
 import com.namiagent.common.ToolCall;
 import com.namiagent.common.Usage;
@@ -18,6 +19,8 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -72,6 +75,15 @@ class SubAgentTest {
     }
 
     // ---------- 只交回结论，不污染父上下文 ----------
+
+    @Test
+    void delegateRequiresNonemptyTaskBeforeStartingChild() throws IOException {
+        var tools = session("main").registry();
+        for (String json : List.of("{}", "{\"task\":1}", "{\"task\":\"\"}")) {
+            assertThat(tools.execute("delegate", Json.parseObject(json)))
+                    .isEqualTo("Error: IllegalArgumentException: 缺少字符串参数 'task'");
+        }
+    }
 
     @Test
     void delegateReturnsOnlyConclusion() throws IOException {
@@ -201,6 +213,8 @@ class SubAgentTest {
 
     @Test
     void browserWorkerUsesParentApprovalButParallelExplorersCannotAskToWrite() throws IOException {
+        // B 先给出结论，主会话仍须等到 A 也结束并按提交顺序收到两条结果。
+        var readBFinished = new CountDownLatch(1);
         List<String> asked = new ArrayList<>();
         Session parent = new Session("main", tempDir, sessionDir, (name, args) -> {
             asked.add(PermissionManager.renderCall(name, args));
@@ -220,11 +234,23 @@ class SubAgentTest {
             }
             String task = messages.get(1).content();
             if (messages.size() == 2) {
+                assertThat(messages).containsExactly(ChatMessage.system(SubAgentTools.SUB_SYSTEM),
+                        ChatMessage.user(task));
                 return new ChatResponse(ChatMessage.assistant(null, null, List.of(
                         ToolCall.function("same-id", "write_file", "{\"path\":\"" + task + "\",\"content\":\"x\"}"))), null);
             }
             assertThat(messages.getLast().content())
                     .contains(task.equals("worker") ? "已写入" : "当前不能使用工具 write_file");
+            if (task.equals("readB")) {
+                readBFinished.countDown();
+            } else if (task.equals("readA")) {
+                try {
+                    assertThat(readBFinished.await(5, TimeUnit.SECONDS)).isTrue();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(e);
+                }
+            }
             return new ChatResponse(ChatMessage.assistant(task + " 完毕"), null);
         };
         assertThat(AgentRunner.runBrowserTurn(parent, "派发", client)).isEqualTo("主任务完成");

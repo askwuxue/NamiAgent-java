@@ -31,6 +31,15 @@ public final class Json {
         return (ObjectNode) node;
     }
 
+    /** 只排除缺失、非字符串和空串。保留原文，是否接受纯空白由具体工具决定。 */
+    public static String requireNonEmptyString(ObjectNode args, String field) {
+        JsonNode node = args.path(field);
+        if (!node.isString() || node.asString().isEmpty()) {
+            throw new IllegalArgumentException("缺少字符串参数 '" + field + "'");
+        }
+        return node.asString();
+    }
+
     public static String stringify(Object value) {
         return MAPPER.writeValueAsString(value);
     }

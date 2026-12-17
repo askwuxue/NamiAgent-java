@@ -10,11 +10,12 @@ import com.namiagent.common.LlmClient;
 import com.namiagent.common.OpenAiCompatibleClient;
 import com.namiagent.common.ToolCall;
 import com.namiagent.inspector.BrowserInput;
+import com.namiagent.interaction.Confirmations;
+import com.namiagent.interaction.MessageRecovery;
+import com.namiagent.interaction.Terminal;
 import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.io.PrintStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -51,7 +52,7 @@ public final class Agent {
                 return;
             }
             // 终端提问和确认共用同一个读取器，避免缓冲吞掉对方的输入行。
-            BufferedReader stdin = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+            BufferedReader stdin = Terminal.stdin();
             PermissionManager perms = new PermissionManager(workspace,
                     (name, toolArgs) -> PermissionManager.askTerminal(stdin, System.out, name, toolArgs));
             runRepl(stdin, System.out, client, MODEL, registry, perms);
@@ -59,25 +60,15 @@ public final class Agent {
     }
 
     static PermissionManager.AskHandler browserAsk(BrowserInput browser) {
-        return (name, args) -> {
-            BrowserInput.Reply reply = browser.ask(name, PermissionManager.renderCall(name, args),
-                    PermissionManager.REMEMBERABLE.contains(name));
-            return new PermissionManager.AskReply(reply.answer(), reply.note());
-        };
+        return (name, args) -> Confirmations.browser(browser, name, PermissionManager.renderCall(name, args),
+                PermissionManager.REMEMBERABLE.contains(name), PermissionManager.AskReply::new);
     }
 
     static String runBrowserTurn(String question, List<ChatMessage> messages, LlmClient client,
                                  ToolRegistry registry, PermissionManager perms) {
-        List<ChatMessage> before = List.copyOf(messages);
-        try {
-            return run(question, messages, client, MODEL, registry, perms, ignored -> {});
-        } catch (RuntimeException failure) {
-            // 保留已配对的工具调用，避免重复执行。
-            List<ChatMessage> completed = ChatMessage.completedToolPrefix(messages);
-            messages.clear();
-            messages.addAll(completed.isEmpty() ? before : completed);
-            throw failure;
-        }
+        return MessageRecovery.run(messages,
+                () -> run(question, messages, client, MODEL, registry, perms, ignored -> {}),
+                () -> {});
     }
 
     public static void runRepl(
@@ -88,24 +79,10 @@ public final class Agent {
             ToolRegistry registry,
             PermissionManager perms) throws IOException {
         List<ChatMessage> messages = newSession();
-        while (true) {
-            out.print("你> ");
-            out.flush();
-            String line = in.readLine();
-            if (line == null) {
-                out.println();
-                break;
-            }
-            String q = line.strip();
-            if (q.isEmpty()) {
-                continue;
-            }
-            if (q.equals("exit") || q.equals("quit")) {
-                break;
-            }
+        Terminal.loop(in, out, q -> {
             String answer = run(q, messages, client, model, registry, perms);
             out.println("\n" + answer + "\n");
-        }
+        });
     }
 
     public static List<ChatMessage> newSession() {

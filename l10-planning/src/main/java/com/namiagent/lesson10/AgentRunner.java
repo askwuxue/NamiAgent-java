@@ -10,11 +10,12 @@ import com.namiagent.common.LlmClient;
 import com.namiagent.common.OpenAiCompatibleClient;
 import com.namiagent.common.ToolCall;
 import com.namiagent.inspector.BrowserInput;
+import com.namiagent.interaction.Confirmations;
+import com.namiagent.interaction.MessageRecovery;
+import com.namiagent.interaction.Terminal;
 import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.io.PrintStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
@@ -191,11 +192,8 @@ public final class AgentRunner {
     }
 
     static PermissionManager.AskHandler browserAsk(BrowserInput browser) {
-        return (name, args) -> {
-            BrowserInput.Reply reply = browser.ask(name, PermissionManager.renderCall(name, args),
-                    PermissionManager.REMEMBERABLE.contains(name));
-            return new PermissionManager.AskReply(reply.answer(), reply.note());
-        };
+        return (name, args) -> Confirmations.browser(browser, name, PermissionManager.renderCall(name, args),
+                PermissionManager.REMEMBERABLE.contains(name), PermissionManager.AskReply::new);
     }
 
     private static String prepareInput(Session session, String question) {
@@ -206,49 +204,25 @@ public final class AgentRunner {
     }
 
     static String runBrowserTurn(Session session, String question, LlmClient client) throws IOException {
-        List<ChatMessage> messages = session.messages();
-        List<ChatMessage> before = List.copyOf(messages);
         int previousTokens = session.promptTokens();
-        String answer;
-        try {
-            answer = run(session, prepareInput(session, question), client, MODEL, null, null);
-        } catch (RuntimeException failure) {
-            // 摘要压缩会重排历史，不能按旧下标截断。保留已配对的工具调用，避免重复执行。
-            List<ChatMessage> completed = ChatMessage.completedToolPrefix(messages);
-            messages.clear();
-            messages.addAll(completed.isEmpty() ? before : completed);
-            if (completed.isEmpty()) session.setPromptTokens(previousTokens);
-            throw failure;
-        }
+        String answer = MessageRecovery.run(session.messages(),
+                () -> run(session, prepareInput(session, question), client, MODEL, null, null),
+                () -> session.setPromptTokens(previousTokens));
         return InspectorSession.save(answer, session::save);
     }
 
     private static void runTerminal(Path workspace, LlmClient client) throws IOException {
         // REPL 和权限确认必须共用同一个读取器（两边各自缓冲会吞掉对方的输入行）；也不要 close 它
-        BufferedReader stdin = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+        BufferedReader stdin = Terminal.stdin();
         PermissionManager.AskHandler terminalAsk =
                 (name, toolArgs) -> PermissionManager.askTerminal(stdin, System.out, name, toolArgs);
 
         Session session = new Session("default", workspace, Context.sessionDirFromEnv(), terminalAsk, true);
         PrintStream out = System.out;
-        while (true) {
-            out.print("你> ");
-            out.flush();
-            String line = stdin.readLine();
-            if (line == null) {
-                out.println();
-                break;
-            }
-            String q = line.strip();
-            if (q.isEmpty()) {
-                continue;
-            }
-            if (q.equals("exit") || q.equals("quit")) {
-                break;
-            }
+        Terminal.loop(stdin, out, q -> {
             String answer = run(session, prepareInput(session, q), client);
             out.println("\n" + answer + "\n");
             session.save();
-        }
+        });
     }
 }

@@ -2,6 +2,7 @@ package com.namiagent.lesson06;
 
 import com.namiagent.common.Env;
 import com.namiagent.common.Json;
+import com.namiagent.interaction.Confirmations;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -11,7 +12,6 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -173,44 +173,8 @@ public final class PermissionManager {
 
     static AskReply askTerminal(
             BufferedReader in, PrintStream out, String toolName, ObjectNode args, boolean interactive) {
-        if (!interactive) {
-            // 非交互环境（管道、脚本）没有人可以确认，默认拒绝
-            return new AskReply("n", "当前是非交互环境，无法确认");
-        }
-
-        out.println("\n\u26A0\uFE0F  Agent 想执行：" + toolName);
-        out.println(renderCall(toolName, args));
-        boolean rememberable = REMEMBERABLE.contains(toolName);
-        String options = "[y]允许 / [n]拒绝" + (rememberable ? " / [a]本次会话一直允许" : "");
-
-        // 无效输入会一直重新提问，直到得到合法答案或输入结束
-        String answer;
-        do {
-            String line = readAnswer(in, out, options + " > ");
-            answer = line != null ? line.toLowerCase(Locale.ROOT) : null;
-        } while (answer != null && !isValidAnswer(answer, rememberable));
-        if (answer == null) {
-            return new AskReply("n", "没有读到确认输入，默认拒绝");
-        }
-
-        String note = answer.equals("n") ? readAnswer(in, out, "拒绝原因（可选，回车跳过）> ") : "";
-        return new AskReply(answer, note != null ? note : "");
-    }
-
-    private static boolean isValidAnswer(String answer, boolean rememberable) {
-        return answer.equals("y") || answer.equals("n") || (answer.equals("a") && rememberable);
-    }
-
-    /** 打印提示语并读一行，去掉首尾空白；输入结束或读取失败返回 null。 */
-    private static String readAnswer(BufferedReader in, PrintStream out, String prompt) {
-        out.print(prompt);
-        out.flush();
-        try {
-            String line = in.readLine();
-            return line != null ? line.strip() : null;
-        } catch (IOException e) {
-            return null;
-        }
+        return Confirmations.terminal(in, out, interactive, toolName, () -> renderCall(toolName, args),
+                REMEMBERABLE.contains(toolName), AskReply::new);
     }
 
     /** 确认界面：展示将要执行的真实内容，而不是模型的自述。 */
