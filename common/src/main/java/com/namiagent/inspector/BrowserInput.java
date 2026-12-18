@@ -57,13 +57,17 @@ public final class BrowserInput {
         return round;
     }
 
+    synchronized boolean idle(long expected) {
+        return !closed && !stopping && !busy && pending == null && revision == expected;
+    }
+
     /** 返回本次受理的版本，-1 表示状态已变化。问题不排队。 */
     synchronized long submit(long expected, String question) {
         // 浏览器 trim 也把不换行空格和 BOM 视为空白。仅用于校验，原文仍整段传给课程。
         if (question.codePoints().allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c) || c == 0xfeff)) {
             throw new IllegalArgumentException();
         }
-        if (closed || stopping || busy || revision != expected) return -1;
+        if (!idle(expected)) return -1;
         text = question;
         answer = error = "";
         round++;
@@ -135,7 +139,7 @@ public final class BrowserInput {
 
     /** 先封住新提交。HTTP 响应发完才由 close 唤醒 next，避免入口线程提前关掉连接。 */
     synchronized boolean beginStop(long expected) {
-        if (closed || stopping || busy || expected != revision) return false;
+        if (!idle(expected)) return false;
         stopping = true;
         return true;
     }

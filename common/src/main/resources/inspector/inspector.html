@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-launcher="false">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -96,19 +96,102 @@ textarea:focus,#note:focus{outline:2px solid var(--accent);outline-offset:-1px;b
   #note{flex-basis:100%}.choices{justify-content:flex-start}#preview{max-height:18dvh}
 }
 @media(prefers-color-scheme:dark){#risk{color:#f2bc83}}
+
+/* 统一入口的导航留在阅读区外，切换课程时不必先滚回页首。 */
+#inspector{display:contents}
+[data-launcher=true] #inspector:not(.mounted){display:none}
+[data-launcher=true] .bar{flex:none;height:auto}
+[data-launcher=true] .bar .wrap{min-height:62px;padding:10px 0;gap:14px}
+[data-launcher=true] .bar button{font-size:13px;white-space:nowrap;padding:7px 8px;border-radius:7px}
+[data-launcher=true] .bar button:disabled,.course-row:disabled{cursor:default}
+[data-launcher=true] .bar button:disabled{opacity:.45}
+#navigation{gap:4px;min-width:0}
+#navigation button{display:flex;gap:3px;align-items:center}
+#navigation button:enabled:hover{background:var(--wash);color:var(--accent)}
+#courseSelect{width:min(260px,29vw);font-weight:550;padding:7px 10px;min-width:0}
+#quitAll{color:var(--muted)}#quitAll:enabled:hover{color:#a52d28;background:#fff1ed}
+#launchNotice{flex:none;font-size:13px;padding:8px 12px;text-align:center;overflow-wrap:anywhere}
+#launchNotice:not(.warning){background:var(--wash);color:var(--accent)}
+#catalog{max-width:860px;padding:30px 0}
+#catalog .title{margin-bottom:16px;align-items:center;flex-direction:row}
+#residents{flex:none}
+#courseList{padding:4px 8px}
+.course-row{width:100%;display:grid;align-items:center;grid-template-columns:30px 1fr 1.6fr auto 16px;gap:14px;text-align:left;padding:10px 12px}
+.course-row+.course-row{border-top:1px solid var(--line)}
+.course-row:enabled:hover,.course-row:focus-visible{background:var(--wash);color:var(--accent);border-radius:9px}
+.course-row .number{font:13px var(--mono);color:var(--accent);background:var(--wash);border-radius:7px;text-align:center;line-height:28px}
+.course-row strong{font-weight:600}
+.course-row .status{font-size:12px;color:var(--accent)}
+.course-row .arrow{color:var(--muted)}
+.course-row:enabled:hover .arrow{color:var(--accent)}
+[data-launcher=true] main .title>div{min-width:0}
+#pathToggle{display:flex;max-width:100%;margin-top:3px;gap:6px;align-items:baseline;color:var(--muted);font-size:12px;text-align:left}
+#pathToggle:hover{color:var(--accent)}
+#pathToggle>span:first-child{flex:none}
+#workspace{font:12px/1.6 var(--mono);overflow-wrap:anywhere;user-select:text}
+#pathToggle[aria-expanded=false] #workspace{direction:rtl;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+[data-launcher=true] #turns{flex:none}
+[data-launcher=true] main.wrap{padding:18px 0}
+@media(max-width:940px){
+  [data-launcher=true] .bar .sep,[data-launcher=true] .bar .lesson{display:none}
+  #navigation{gap:2px}#navigation button{padding:7px 5px}
+}
+@media(max-width:780px){
+  [data-launcher=true] .bar .wrap{gap:7px;flex-wrap:wrap;padding:8px 0;min-height:52px}
+  #navigation{order:3;width:100%;justify-content:space-between;gap:5px}
+  #courseSelect{width:auto;flex:1}
+  #launcherInfo{gap:5px}
+  #catalog{padding:18px 0}
+  #catalog .title{align-items:flex-start}
+  .course-row{grid-template-columns:30px 1fr auto 16px;gap:8px;padding:9px 6px}
+  .course-row .muted{display:none}
+  [data-launcher=true] main.wrap{padding:10px 0}
+  [data-launcher=true] main .title{gap:6px;margin-bottom:10px}
+}
+@media(max-width:430px){
+  [data-launcher=true] .bar .brand{font-size:14px}
+  [data-launcher=true] .bar button{font-size:12px}
+  [data-launcher=true] #badge{padding:4px 6px}
+  #navigation svg{display:none}
+  #catalog .title{gap:6px}
+}
 </style>
 </head>
 <body>
-<div id="reader">
 <header class="bar">
 <div class="wrap between">
   <div class="flex"><div class="mark"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 13q4-12 9-3t9-2M3 19q4-12 9-3t9-2"/></svg></div><span class="brand">NamiAgent</span><span class="sep"></span><span class="lesson">模型调用</span></div>
-  <span id="badge" class="tag"><i class="dot"></i><span id="connection">本地 SSE</span></span>
+  <nav id="navigation" class="flex" aria-label="切换课程" hidden>
+    <button id="previousCourse" disabled><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 3 5 8 10 13"/></svg>上一课</button>
+    <select id="courseSelect" aria-label="选择课程" disabled></select>
+    <button id="nextCourse" disabled>下一课<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m6 3 5 5-5 5"/></svg></button>
+  </nav>
+  <div id="launcherInfo" class="flex">
+    <span id="badge" class="tag"><i class="dot"></i><span id="connection">本地 SSE</span></span>
+    <button id="quitAll" hidden disabled>退出全部</button>
+  </div>
 </div>
 </header>
+<p id="launchNotice" role="status" hidden></p>
+<section id="catalog" class="wrap" aria-label="课程目录" hidden>
+  <div class="title between">
+    <div><h1>选择课程</h1><p>首次进入时启动课程。切回来可接着提问，查看原来的调用。</p></div>
+    <span id="residents" class="tag"></span>
+  </div>
+  <div id="courseList" class="panel"></div>
+  <p class="footer">仅限本机使用 · 请勿分享链接 · 关闭标签页不会退出课程</p>
+</section>
+<div id="inspector">
+<div id="reader">
 <main class="wrap">
   <div class="title between">
-    <div><h1>实时调用</h1><p>选择调用或展开字段即可固定详情。</p></div>
+    <div>
+      <div class="flex"><h1>实时调用</h1></div>
+      <p>选择调用或展开字段即可固定详情。</p>
+      <button id="pathToggle" hidden aria-expanded="false" title="展开或收起完整路径">
+        <span>练习目录 ·</span><span id="workspace"><bdi dir="ltr"></bdi></span>
+      </button>
+    </div>
     <select id="turns" aria-label="选择历史记录" disabled><option>等待第一条请求</option></select>
   </div>
   <section class="terminal" aria-label="请求概览">
@@ -161,23 +244,41 @@ textarea:focus,#note:focus{outline:2px solid var(--accent);outline-offset:-1px;b
     </div>
   </div>
 </section>
+</div>
 <script>
 'use strict';
 
-const $ = id => document.getElementById(id);
+function elements(root) {
+  const $ = id => root.querySelector('#' + id);
+  const put = (id, value) => {
+    const el = $(id);
+    if (el.textContent !== value) el.textContent = value;
+  };
+  return {$, put};
+}
+const {$, put} = elements(document);
 function node(tag, cls = '', text) {
   const el = document.createElement(tag);
   el.className = cls;
   if (text != null) el.textContent = text;
   return el;
 }
-function put(id, value) {
-  if ($(id).textContent !== value) $(id).textContent = value;
-}
 const json = value => JSON.stringify(value, null, 2);
 const brief = value => String(value ?? '').slice(0, 120).replace(/\s+/g, ' ').trim();
 const names = calls => calls.map(c => c.function?.name || c.name).join('、');
 const elapsed = (start, end = Date.now()) => (Math.max(0, end - start) / 1000).toFixed(1) + ' s';
+const launcher = document.documentElement.dataset.launcher === 'true';
+const encoder = new TextEncoder();
+function connection(text, active) {
+  put('connection', text);
+  $('badge').className = 'tag ' + (active ? 'playing' : 'dim');
+}
+function post(route, body, timeout = 12000) {
+  return fetch(route, {
+    method:'POST', headers:{'Content-Type':'application/json','X-Nami-Inspector':'1'},
+    body, signal:AbortSignal.timeout(timeout), referrerPolicy:'same-origin'
+  });
+}
 
 // 所有来自终端、工具和模型的数据都作为纯文本展示。
 function field(key, hint, value) {
@@ -217,16 +318,18 @@ function requestView({model, messages = [], tools}) {
   return box;
 }
 
+// 每个实例独享一份面板。切走时保留 DOM 和闭包，展开的详情、草稿、历史都随实例保留。
+function createInspector(panel) {
+const {$, put} = elements(panel);
+let source, routePrefix, timer, positions = [];
 // 有明确轮次的课程按轮组织。其他课程的请求彼此独立，按 requestId 关联交错的片段。
 const historyByTurn = new Map();
 const byRequest = new Map();
-const encoder = new TextEncoder();
 let size = 0, lastId = 0, latest, pinned, shown, selected, updateDetails;
-let pending = false;
+let frame;
 function repaint() {
-  if (pending) return;
-  pending = true;
-  requestAnimationFrame(() => { pending = false; render(); });
+  if (frame || !source) return;
+  frame = requestAnimationFrame(() => { frame = null; render(); });
 }
 function trimHistory() {
   const finished = [...historyByTurn.values()].filter(t => t.end != null).sort((a,b) => a.end - b.end);
@@ -533,23 +636,17 @@ $('turns').onchange = () => {
   if (turn) choose(turn, turn.steps.at(-1));
 };
 $('follow').onclick = () => { pinned = null; trimHistory(); repaint(); };
-document.addEventListener('click', e => {
+panel.addEventListener('click', e => {
   if (shown && !pinned && e.target.closest('summary')) choose(shown, selected);
 });
 $('events').ontoggle = repaint;
 $('more').onclick = () => { limit += PAGE; repaint(); };
-setInterval(tick, 400);
-
-function connection(text, active) {
-  put('connection', text);
-  $('badge').className = 'tag ' + (active ? 'playing' : 'dim');
-}
 // 课程快照是唯一可操作的状态。历史事件只用于阅读，不能替代当前的授权。
 let course, online = false, sending = false, stopped = false, edits = 0;
 const draft = $('draft');
 // 每个按钮只认识创建它时的确认项。另一页抢先决定时，按住的旧按钮无法批准下一项。
 function bindChoices(id) {
-  for (const previous of document.querySelectorAll('[data-choice]')) {
+  for (const previous of panel.querySelectorAll('[data-choice]')) {
     const button = previous.cloneNode(true);
     previous.replaceWith(button);
     button.onkeydown = e => { if (e.repeat) e.preventDefault(); };
@@ -575,7 +672,7 @@ function showRound(step) {
     else status = live && !live.end ? '调用 #' + live.requestId + ' · ' + state(live) : '正在处理…';
   }
   const reader = $('reader');
-  const grid = document.querySelector('.grid');
+  const grid = panel.querySelector('.grid');
   const before = grid.getBoundingClientRect().top;
   put('caption', round ? '❯_  第 ' + round + ' 轮' : '❯_  课程对话');
   if ($('question').textContent !== text) {
@@ -594,19 +691,22 @@ function notice(message = '') {
   $('feedback').hidden = !message;
 }
 function controls() {
+  if (!source) return;
+  if (launcher) updateNavigation();
   if (!course) return;
   const {busy, round, pending, lesson} = course;
-  const ready = online && !stopped && !sending;
+  const ready = online && !stopped && !sending && (!launcher || launcherReady());
   $('send').disabled = $('stop').disabled = !ready || busy;
   draft.disabled = stopped;
   const phase = stopped ? '课程已退出' : !online ? '正在恢复连接' : sending ? '正在提交…' :
+      launcher && !launcherReady() ? '请稍候…' :
       pending ? '等待确认' : busy ? '处理中' : course.error ? '本轮出错，可继续提问' : round ? '本轮完成' : '可以提问';
   put('progress', '第 ' + lesson + ' 课 · ' + phase);
   $('approval').hidden = !pending || stopped;
   if (!pending) return;
   const seconds = Math.max(0, Math.ceil((pending.expiresAt - Date.now()) / 1000));
   put('clock', seconds ? '剩余 ' + seconds + ' 秒' : '确认已过期');
-  for (const button of document.querySelectorAll('[data-choice]')) {
+  for (const button of panel.querySelectorAll('[data-choice]')) {
     button.disabled = !ready || !seconds;
     button.hidden = button.dataset.choice === 'a' && !pending.rememberable;
   }
@@ -616,7 +716,7 @@ function snapshot(next) {
   if (!course) {
     document.body.classList.add('course');
     $('composer').hidden = false;
-    document.querySelector('.lesson').textContent = '第 ' + next.lesson + ' 课';
+    if (!launcher) document.querySelector('.lesson').textContent = '第 ' + next.lesson + ' 课';
     put('privacy', '本机交互 · 持有链接可提交任务和确认操作，请勿分享 · 关闭标签页不会退出课程');
     if (next.lesson <= 2) {
       $('risk').hidden = false;
@@ -638,19 +738,23 @@ function snapshot(next) {
   controls();
   repaint();
 }
-async function refresh() {
+async function refresh(stream) {
   try {
-    const res = await fetch('state', {cache:'no-store', signal:AbortSignal.timeout(5000)});
+    const res = await fetch(routePrefix + 'state', {cache:'no-store', signal:AbortSignal.timeout(5000)});
     if (!res.ok) throw new Error();
-    snapshot(await res.json());
+    const next = await res.json();
+    if (stream === source) snapshot(next);
   } catch {
     // 读取失败不重发任何操作。等待 SSE 快照或再次读取当前状态。
-    if (!stopped && !online && source.readyState === EventSource.OPEN) setTimeout(refresh, 1500);
+    if (stream === source && !stopped && !online && stream.readyState === EventSource.OPEN) {
+      setTimeout(() => { if (stream === source && !online) refresh(stream); }, 1500);
+    }
   }
 }
 
 async function submit(route, payload) {
-  if (sending || !online || stopped) return;
+  if (sending || !online || stopped || (launcher && !launcherReady())) return;
+  const stream = source;
   const body = JSON.stringify(payload);
   if (encoder.encode(body).length > 65536) {
     notice('内容过长，请缩短后重试。每次提交的 JSON 最多 64 KiB。');
@@ -661,12 +765,12 @@ async function submit(route, payload) {
   notice();
   controls();
   try {
-    const res = await fetch(route, {
-      method:'POST', headers:{'Content-Type':'application/json','X-Nami-Inspector':'1'},
-      body, signal:AbortSignal.timeout(12000), referrerPolicy:'same-origin'
-    });
+    const res = await post(routePrefix + route, body);
+    if (stream !== source) return;
     if (!res.ok) {
-      notice(res.status === 409 ? '当前状态已变化，操作未受理。请核对最新进度。' :
+      if (launcher && res.status === 409) refreshCatalog();
+      notice(res.status >= 500 ? '未收到提交结果，已保留输入。请先核对本轮状态，避免重复操作。' :
+          res.status === 409 ? '当前状态已变化，操作未受理。请核对最新进度。' :
           res.status === 413 ? '请求超过 64 KiB，请缩短后重试。' : '操作未受理，请检查内容和当前课程链接。');
     } else if (route === 'stop') {
       stopped = true;
@@ -677,13 +781,15 @@ async function submit(route, payload) {
       draft.focus({preventScroll:true});
     }
   } catch {
-    notice('未收到提交结果，已保留输入。请先核对本轮状态，避免重复操作。');
+    if (stream === source) notice('未收到提交结果，已保留输入。请先核对本轮状态，避免重复操作。');
   } finally {
-    sending = false;
-    // POST 响应和 SSE 可能以任意顺序到达，核对快照前不接受下一次提交。
-    online = false;
-    controls();
-    if (!stopped) await refresh();
+    if (stream === source) {
+      sending = false;
+      // POST 响应和 SSE 可能以任意顺序到达，核对快照前不接受下一次提交。
+      online = false;
+      controls();
+      if (!stopped) await refresh(stream);
+    }
   }
 }
 function send() {
@@ -701,19 +807,290 @@ draft.onkeydown = event => {
   if (!event.repeat) send();
 };
 $('send').onclick = send;
-$('stop').onclick = () => submit('stop', {revision:course.revision});
-setInterval(() => { if (course?.pending) controls(); }, 500);
+if (launcher) {
+  $('stop').hidden = true;
+  const path = $('pathToggle');
+  path.hidden = false;
+  path.onclick = () => path.setAttribute('aria-expanded', path.getAttribute('aria-expanded') !== 'true');
+} else $('stop').onclick = () => submit('stop', {revision:course.revision});
 
-connection('SSE · 连接中', false);
-const source = new EventSource('events');
-source.onopen = () => { connection('SSE · 已连接', true); refresh(); };
-source.addEventListener('state', e => snapshot(JSON.parse(e.data)));
-source.onmessage = e => receive(JSON.parse(e.data), Number(e.lastEventId), encoder.encode(e.data).length);
-source.onerror = () => {
-  online = false;
+// 每次激活都建立新订阅。同一实例来回切换，旧请求和旧定时器也不能再更新当前页面。
+function connect(prefix) {
+  routePrefix = prefix;
+  connection(launcher ? '连接中' : 'SSE · 连接中', false);
+  const stream = source = new EventSource(prefix + 'events');
+  stream.onopen = () => {
+    if (source !== stream) return;
+    connection(launcher ? '已连接' : 'SSE · 已连接', true);
+    refresh(stream);
+  };
+  stream.addEventListener('state', e => {
+    if (source === stream) snapshot(JSON.parse(e.data));
+  });
+  stream.onmessage = e => {
+    if (source === stream) receive(JSON.parse(e.data), Number(e.lastEventId), encoder.encode(e.data).length);
+  };
+  stream.onerror = () => {
+    if (source !== stream) return;
+    online = false;
+    controls();
+    connection(stream.readyState === EventSource.CLOSED ? '连接已关闭' : '连接中断 · 重连中', false);
+    if (!launcher) return;
+    refreshCatalog();
+    // EventSource 对普通断线会自动续读，非 200 响应则进入 CLOSED，须另建订阅。
+    if (stream.readyState === EventSource.CLOSED) {
+      setTimeout(() => { if (stream === source) connect(prefix); }, 1800);
+    }
+  };
+  clearInterval(timer);
+  timer = setInterval(() => { tick(); if (course?.pending) controls(); }, 400);
   controls();
-  connection(source.readyState === EventSource.CLOSED ? '连接已关闭' : '连接中断 · 重连中', false);
+  if (course) render();
+  for (const [el, y] of positions) el.scrollTop = y;
+  positions = [];
+}
+function detach() {
+  source.close();
+  source = null;
+  online = sending = false;
+  clearInterval(timer);
+  cancelAnimationFrame(frame);
+  frame = null;
+  positions = [...panel.querySelectorAll('#reader,#steps,#question,#termout,#answer,#composer,#draft,pre')]
+    .map(el => [el, el.scrollTop]).filter(([, y]) => y);
+  panel.remove();
+}
+return {
+  panel, connect, detach, controls,
+  connected: () => source.readyState === EventSource.OPEN,
+  idle: () => online && !sending && !!course && !course.busy,
+  revision: () => course.revision
 };
+}
+
+// seq 排序目录通知，version 识别一次选择，instance 用于找回阅读状态，revision 由当前课程授予。
+const template = $('inspector');
+const residents = $('residents');
+const views = new Map();
+let catalog, changes, active, action, closed = false, synced = false;
+function launcherReady() {
+  return synced && catalog && !closed && !catalog.stopping && !catalog.starting && !action;
+}
+function updateNavigation() {
+  const disabled = !launcherReady() || (active && !active.idle());
+  for (const row of $('courseList').children) row.disabled = disabled;
+  $('courseSelect').disabled = $('quitAll').disabled = disabled;
+  $('previousCourse').disabled = disabled || catalog.current <= 1;
+  $('nextCourse').disabled = disabled || catalog.current >= catalog.courses.length;
+}
+function launchNotice(text = '', warning = false) {
+  put('launchNotice', text);
+  $('launchNotice').classList.toggle('warning', warning);
+  $('launchNotice').hidden = !text;
+}
+function renderDirectory() {
+  const topics = [
+    '让模型读写文件，执行命令', '注册工具，把执行结果交还模型', '限制工作区，确认敏感操作',
+    '压缩长对话，恢复会话', '发现和按需加载技能', '用不同入口访问同一个 Agent',
+    '安排任务，处理心跳', '接入外部工具服务', '委派和并行处理子任务',
+    '审批计划，分步执行', '保存偏好，检索历史会话'
+  ];
+  const labels = {new:'', ready:'已启动', starting:'启动中…', failed:'重试'};
+  const running = catalog.courses.filter(c => c.status === 'ready');
+  residents.textContent = running.length ? '已启动 ' + running.length + '/' + catalog.courses.length :
+    '共 ' + catalog.courses.length + ' 课';
+  residents.title = running.map(c => '第 ' + c.number + ' 课 · ' + c.name).join('\n');
+  const options = $('courseSelect');
+  const entries = $('courseList');
+  for (const [i, c] of catalog.courses.entries()) {
+    const status = labels[c.status];
+    const number = String(c.number).padStart(2, '0');
+    if (!entries.children[i]) {
+      const row = node('button', 'course-row');
+      row.dataset.lesson = c.number;
+      row.append(node('span', 'number', number), node('strong', '', c.name),
+        node('span', 'muted', topics[i]), node('span','status'), node('span','arrow','→'));
+      row.onclick = () => select(c.number);
+      entries.append(row);
+      options.add(new Option('', c.number));
+    }
+    entries.children[i].querySelector('.status').textContent = status;
+    entries.children[i].title = c.error || '';
+    const suffix = c.number !== catalog.current && status ? ' · ' + status : '';
+    options.options[i].textContent = '第 ' + c.number + ' 课 · ' + c.name + suffix;
+    if (c.status === 'failed') views.delete(c.number);
+  }
+  options.value = catalog.current;
+}
+function showSelection() {
+  active?.detach();
+  active = null;
+  const current = catalog.courses.find(c => c.number === catalog.current);
+  document.body.classList.toggle('course', !!current);
+  $('catalog').hidden = !!current;
+  $('navigation').hidden = !current;
+  if (!current) {
+    $('catalog').querySelector('.title').append(residents);
+    document.title = '选择课程 · NamiAgent';
+    connection('已连接', true);
+    return;
+  }
+  document.title = '第 ' + current.number + ' 课 · ' + current.name + ' · NamiAgent';
+  let view = views.get(current.number);
+  if (view?.instance !== catalog.instance) {
+    const panel = template.cloneNode(true);
+    document.body.append(panel);
+    panel.classList.add('mounted');
+    view = createInspector(panel);
+    view.instance = catalog.instance;
+    views.set(current.number, view);
+  } else document.body.append(view.panel);
+  active = view;
+  view.panel.querySelector('.title .flex').append(residents);
+  $('workspace').firstElementChild.textContent = current.workspace;
+  view.connect('course/' + catalog.version + '/' + catalog.instance + '/');
+}
+function shutdown() {
+  if (closed) return;
+  closed = true;
+  changes?.close();
+  notifications?.close();
+  release?.();
+  active?.detach();
+  active = null;
+  views.clear();
+  $('catalog').hidden = $('navigation').hidden = $('quitAll').hidden = true;
+  connection('已退出', false);
+  launchNotice('已退出全部课程。再次学习请在终端运行 ./nami。');
+}
+function applyCatalog(next) {
+  if (closed || (catalog && next.seq <= catalog.seq)) return;
+  if (next.stopping) { shutdown(); return; }
+  const changed = next.version !== catalog?.version;
+  const failed = next.courses.find(c => c.status === 'failed' &&
+    catalog?.courses.find(old => old.number === c.number)?.status !== 'failed');
+  catalog = next;
+  if (changed) action = null;
+  renderDirectory();
+  if (changed) showSelection();
+  const target = catalog.courses.find(c => c.number === catalog.starting);
+  if (target) launchNotice('正在启动第 ' + target.number + ' 课 · ' + target.name + '…');
+  else if (failed) launchNotice('第 ' + failed.number + ' 课 · ' + (failed.error || '课程已退出，内存记录可能丢失。请重新选择该课。'), true);
+  else launchNotice();
+  if (active) active.controls();
+  else updateNavigation();
+}
+async function refreshCatalog() {
+  const before = catalog;
+  try {
+    const res = await fetch('catalog', {cache:'no-store', signal:AbortSignal.timeout(5000)});
+    if (!res.ok) throw new Error();
+    receiveCatalog(await res.json());
+  } catch {
+    if (!closed && before === catalog) launchNotice('暂时无法读取课程状态，正在等待重连。', true);
+  }
+}
+async function change(route, lesson) {
+  if (!launcherReady() || (active && !active.idle())) return;
+  const {version, instance} = catalog;
+  const request = {version, instance, revision:active?.revision() ?? 0, lesson};
+  action = request;
+  if (active) active.controls();
+  else updateNavigation();
+  try {
+    const res = await post(route, JSON.stringify(request), 60000);
+    if (closed || action !== request) return;
+    if (!res.ok) {
+      await refreshCatalog();
+      if (!closed && action === request) {
+        const failure = catalog.courses.find(c => c.number === lesson && c.status === 'failed');
+        launchNotice(failure ? '第 ' + lesson + ' 课 · ' + (failure.error || '启动失败，请重新选择该课重试。') :
+          '课程状态已变化，操作未受理。请核对当前课程和任务进度。', true);
+      }
+    } else if (route === 'stop') shutdown();
+    else applyCatalog(await res.json());
+  } catch {
+    if (!closed && action === request) {
+      await refreshCatalog();
+      if (!closed && action === request) launchNotice('未收到操作结果，请先核对当前课程。', true);
+    }
+  } finally {
+    if (!closed && action === request) {
+      action = null;
+      if (active) active.controls();
+      else updateNavigation();
+    }
+  }
+}
+function select(lesson) {
+  $('courseSelect').value = catalog.current;
+  if (lesson !== catalog.current) change('select', lesson);
+}
+function receiveCatalog(next) {
+  if (closed) return;
+  if (!next) {
+    synced = false;
+    connection('重连中', false);
+    launchNotice('暂时无法同步课程，正在等待重连。', true);
+  } else {
+    if (!synced) {
+      synced = true;
+      launchNotice();
+      if (!active || active.connected()) connection('已连接', true);
+    }
+    applyCatalog(next);
+  }
+  if (closed) return;
+  if (active) active.controls();
+  else updateNavigation();
+}
+let notifications, release;
+function watchCatalog() {
+  if (closed) return;
+  changes = new EventSource('changes');
+  changes.onmessage = e => {
+    const next = JSON.parse(e.data);
+    notifications?.postMessage(next);
+    receiveCatalog(next);
+  };
+  changes.onerror = () => {
+    if (closed) return;
+    notifications?.postMessage(null);
+    receiveCatalog(null);
+    if (changes.readyState === EventSource.CLOSED) setTimeout(watchCatalog, 1800);
+  };
+}
+
+// 同浏览器多个标签复用目录通知，给提交和审批留出 HTTP 连接。草稿、展开详情和课程流仍由各页维护。
+function subscribeCatalog() {
+  if (!navigator.locks || !window.BroadcastChannel) return watchCatalog();
+  const key = 'nami-catalog-' + location.pathname;
+  notifications = new BroadcastChannel(key);
+  notifications.onmessage = e => receiveCatalog(e.data);
+  refreshCatalog();
+  // 持锁标签关闭时，浏览器把订阅权交给下一个标签，新连接立即收到完整快照。
+  navigator.locks.request(key, async () => {
+    if (closed) return;
+    watchCatalog();
+    await new Promise(resolve => { release = resolve; });
+  }).catch(watchCatalog);
+}
+if (launcher) {
+  template.remove();
+  document.querySelector('.lesson').textContent = 'Java 课程';
+  $('quitAll').hidden = false;
+  $('courseSelect').onchange = e => select(Number(e.target.value));
+  $('previousCourse').onclick = e => { if (e.detail <= 1) select(catalog.current - 1); };
+  $('nextCourse').onclick = e => { if (e.detail <= 1) select(catalog.current + 1); };
+  $('quitAll').onclick = () => {
+    if (confirm('退出全部课程？未保存的对话、调用历史和草稿会丢失。若只想暂时离开，关闭标签页即可保留对话和调用历史。')) change('stop');
+  };
+  connection('连接中', false);
+  subscribeCatalog();
+} else {
+  $('reader').prepend(document.querySelector('.bar'));
+  createInspector(template).connect('');
+}
 </script>
 </body>
 </html>

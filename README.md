@@ -117,31 +117,69 @@ cd lessons/lesson-11 && pytest -q
 
 ## Java 课程阅读指南
 
-每课都可以独立运行。打开对应指南，从 `main` 跟一次调用，再用临时目录做练习。学过前一课时，按指南只读本课发生变化的方法即可。
+在 macOS 或 Linux 上准备 JDK 21，在环境变量或仓库根目录的 `.env` 设置 `API_KEY`。兼容服务还可以设置 `BASE_URL` 和 `MODEL`。从仓库根目录启动一次即可选课。
+
+```sh
+./nami
+```
+
+启动器编译一次，自动尝试打开默认浏览器。若没有自动打开，点终端打印的本机链接。链接持有者可以提问和确认操作，请勿分享。打开目录和切课本身都不请求模型。统一入口始终使用网页，单课调试命令见[下方说明](#java-single)。
+
+首次点选某课会启动该课。之后用顶部的课程选择器或「上一课」「下一课」切换。所有标签共享当前课程。生成、执行工具、审批或保存时，请等本轮结束。目标课启动失败时仍可在原课继续，排除故障后重新选课。
+
+全部 11 课都放在 [lessons—java/](lessons—java/)，每课都可以独立运行。打开对应指南，从 `main` 跟一次调用，再用临时目录做练习。学过前一课时，按指南只读本课发生变化的方法即可。
 
 | 课程 | 带着这个问题读 |
 |---|---|
-| [01 · 最小循环](l01-minimal-loop/README.md) | 读一次文件为什么需要多次调用模型？ |
-| [02 · 工具注册表](l02-tools/README.md) | 工具说明、实际执行和结果怎样对应？ |
-| [03 · 权限](l03-permissions/README.md) | 拒绝写入后，模型能看到什么？ |
-| [04 · 上下文](l04-context/README.md) | 程序重启后如何继续，长对话怎样压缩？ |
-| [05 · 技能](l05-skills/README.md) | 技能目录和正文分别什么时候发给模型？ |
-| [06 · 聊天渠道](l06-chat-apps/README.md) | 同一个执行循环怎样服务不同的聊天？ |
-| [07 · 定时任务与心跳](l07-scheduler-heartbeat/README.md) | 谁在无人值守时授权，什么情况下保持静默？ |
-| [08 · MCP](l08-mcp/README.md) | 如何发现另一个进程的工具并调用它？ |
-| [09 · 子 Agent](l09-subagents/README.md) | 并行调查如何隔离对话、按序汇总结论？ |
-| [10 · 计划](l10-planning/README.md) | 批准计划后，写文件为什么还要确认？ |
-| [11 · 长期记忆](l11-memory/README.md) | 搜到历史对话和记住一条偏好有什么区别？ |
+| [01 · 最小循环](lessons—java/l01-minimal-loop/README.md) | 读一次文件为什么需要多次调用模型？ |
+| [02 · 工具注册表](lessons—java/l02-tools/README.md) | 工具说明、实际执行和结果怎样对应？ |
+| [03 · 权限](lessons—java/l03-permissions/README.md) | 拒绝写入后，模型能看到什么？ |
+| [04 · 上下文](lessons—java/l04-context/README.md) | 程序重启后如何继续，长对话怎样压缩？ |
+| [05 · 技能](lessons—java/l05-skills/README.md) | 技能目录和正文分别什么时候发给模型？ |
+| [06 · 聊天渠道](lessons—java/l06-chat-apps/README.md) | 同一个执行循环怎样服务不同的聊天？ |
+| [07 · 定时任务与心跳](lessons—java/l07-scheduler-heartbeat/README.md) | 谁在无人值守时授权，什么情况下保持静默？ |
+| [08 · MCP](lessons—java/l08-mcp/README.md) | 如何发现另一个进程的工具并调用它？ |
+| [09 · 子 Agent](lessons—java/l09-subagents/README.md) | 并行调查如何隔离对话、按序汇总结论？ |
+| [10 · 计划](lessons—java/l10-planning/README.md) | 批准计划后，写文件为什么还要确认？ |
+| [11 · 长期记忆](lessons—java/l11-memory/README.md) | 搜到历史对话和记住一条偏好有什么区别？ |
 
-准备 JDK 21，在环境变量或仓库根目录的 `.env` 里设置 `API_KEY`。如需其他兼容服务，可配置 `BASE_URL` 和 `MODEL`。前两课在临时目录启动时，请用环境变量传入配置。运行 `./mvnw verify` 可在不调用真实模型的情况下验证全部课程。
+### 试试从第 3 课切到第 4 课再回来
 
-## Java 课程的实时调用面板
+1. 在第 3 课输入「将蓝色写入本课的 color.txt」。检查操作并批准，展开一次调用的 `messages` 和 `tools`，再输入一行草稿，先别发。
+2. 点「下一课」，在第 4 课写入同名文件，内容改为绿色。第 4 课会单独询问权限。
+3. 回到第 3 课，检查草稿、调用和展开位置。把草稿换成「刚才我让你写的是什么颜色？请读文件核对」。应该仍是蓝色。切课不会重新执行写入。
 
-从仓库根目录启动课程。第 2 课默认使用网页，其他课可以在命令前加 `NAMI_INSPECTOR=true`。
+同一标签页切回来时保留各课草稿和阅读位置。刷新或关闭后重新打开原链接可恢复当前课、最近问答和仍可重放的调用，草稿和展开位置只留在原页面。每课独立保留最近 10 个结束组，历史约 8 MiB，处理中的调用会保留。第 1 课每个问题仍是独立任务。
+
+### 练习目录与退出
+
+| 统一入口的默认位置 | 内容 |
+|---|---|
+| `~/.nami-agent/launcher/work/lesson-03/` | 第 3 课练习文件，页面也会显示实际路径 |
+| `~/.nami-agent/launcher/work/lesson-05/skills/示例/SKILL.md` | 第 5 课的技能文件，在首次进入前放好 |
+| `~/.nami-agent/launcher/state/lesson-04/sessions/default.json` | 第 4 课的持久化会话 |
+| `~/.nami-agent/launcher/state/lesson-08/mcp.json` | 第 8 课的 MCP 配置，只配置可信程序，首次进入时会启动它们 |
+| `~/.nami-agent/launcher/state/lesson-11/MEMORY.md` | 第 11 课的记忆 |
+
+如设 `NAMI_WORKSPACE` 或 `NAMI_STATE_DIR`，分别用它替换工作路径或状态路径中的 `~/.nami-agent`，保留后面的 `launcher/work/lesson-XX` 和 `launcher/state/lesson-XX`。相对路径从仓库根解析。原单课文件不会自动迁入。**前两课文件读写不受路径限制，第 2 课还可直接运行命令。** 独立目录无法隔离任意 shell 命令。
+
+编译完成后，`./nami` 只运行 **一个 JVM、一个本机 HTTP 端口**。第一次选中某课才创建它的会话，最多同时保留 11 份。切课只切换页面订阅，原来的对话和工具连接继续保留。shell 命令和 MCP 服务仍可启动独立的外部进程。
+
+关闭标签不会停止课程。空闲时点「退出全部」或在终端按 Ctrl+C 关闭所有受管会话并释放端口。完整退出后，只有第 4～11 课按原规则读取已保存的会话，面板历史、草稿和临时授权不会写盘。修改源代码后需要退出再运行 `./nami`。
+
+如果端口冲突，请取消或改用其他 `NAMI_INSPECTOR_PORT`。若提示目录不可用，请检查目录权限、软链接、路径重叠，或先退出正在使用相同目录的启动器。某课异常退出后，该课内存记录可能丢失，重新选择可启动新实例。如果整个 JVM 崩溃，所有课程尚未保存的内容都可能丢失。
+
+<a id="java-single"></a>
+
+## 单独运行一课与实时调用面板
+
+前两课在临时目录单独启动时，请用环境变量传入配置。运行 `./mvnw verify` 可在不调用真实模型的情况下验证全部课程。
+
+从仓库根目录启动课程。用 `-pl :模块名` 选课，保留模块名前的英文冒号，就不用输入目录路径。第 2 课默认使用网页，其他课可以在命令前加 `NAMI_INSPECTOR=true`。
 
 ```sh
-./mvnw -pl l02-tools -am compile exec:java
-NAMI_INSPECTOR=true ./mvnw -pl l03-permissions -am compile exec:java
+./mvnw -pl :l02-tools -am compile exec:java
+NAMI_INSPECTOR=true ./mvnw -pl :l03-permissions -am compile exec:java
 ```
 
 打开终端打印的「实时面板」链接，在页面底部提问。**Enter 发送，Shift + Enter 换行**，也可以粘贴多行代码后点「发送」。中文输入法选词时按 Enter 不会提交。每次请求的完整 JSON 最多 64 KiB。处理中可以编辑下一条，等本轮结束后再发送。
@@ -156,10 +194,10 @@ NAMI_INSPECTOR=true ./mvnw -pl l03-permissions -am compile exec:java
 
 ```sh
 # 无参开启网页，可连续提交，每次都从新上下文开始
-NAMI_INSPECTOR=true ./mvnw -pl l01-minimal-loop -am compile exec:java
+NAMI_INSPECTOR=true ./mvnw -pl :l01-minimal-loop -am compile exec:java
 
 # 带任务参数只执行一次，确认和回答留在终端
-./mvnw -pl l01-minimal-loop -am compile exec:java -Dexec.args="用一句话说明什么是工具调用"
+./mvnw -pl :l01-minimal-loop -am compile exec:java -Dexec.args="用一句话说明什么是工具调用"
 ```
 
 第 2～11 课保留多轮上下文。第 4 课起继续按各课规则保存和恢复会话。第 10、11 课支持 `/plan 任务`，批准计划后，具体操作仍要按权限规则确认。第 11 课的记忆修改逐项确认，下一次会话加载新的记忆快照。
@@ -175,7 +213,7 @@ NAMI_INSPECTOR=true ./mvnw -pl l01-minimal-loop -am compile exec:java
 在仓库根目录的 `.env` 中设置 `NAMI_INSPECTOR=true` 可让 11 课的本机交互入口都使用网页。非空环境变量优先。依赖标准输入的脚本可以显式关闭面板。
 
 ```sh
-NAMI_INSPECTOR=false ./mvnw -pl l02-tools -am compile exec:java
+NAMI_INSPECTOR=false ./mvnw -pl :l02-tools -am compile exec:java
 ```
 
 面板只监听 `127.0.0.1`，默认自动分配端口，可用 `NAMI_INSPECTOR_PORT=8765` 固定端口。配置无效、端口占用或页面资源缺失时会提示一次，回到原终端入口。每次启动生成新链接，**持有交互链接的人可提交任务或确认操作，请勿分享**。近期调用和当前交互状态只保留在进程内。第 1 课带参任务、Telegram 和定时任务的面板只供查看，授权和输出仍由原通道处理。

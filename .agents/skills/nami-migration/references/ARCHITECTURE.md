@@ -14,6 +14,8 @@
 
 ### 13 个子模块冻结命名表
 
+表中 11 个课程模块的目录相对于 `lessons—java/`，`common` 与规划中的 `nami-web` 相对于仓库根目录。根 POM 按 `lessons—java/l02-tools` 这样的相对路径聚合课程，各课的 `<parent>` 中使用 `<relativePath>../../pom.xml</relativePath>`。用 `-pl :l02-tools` 可直接按 `artifactId` 选课。
+
 | 阶段 | 目录名 / `artifactId` | Java 根包名 | 对应原版目录 | 模块间依赖 |
 |---|---|---|---|---|
 | 阶段 0 | `common` | `com.namiagent.common` | 跨课薄管道 | 仅 `jackson-databind` |

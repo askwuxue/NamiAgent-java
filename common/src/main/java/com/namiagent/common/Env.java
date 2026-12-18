@@ -14,17 +14,22 @@ import java.util.Optional;
  */
 public final class Env {
 
-    private static final Map<String, String> DOTENV = loadDotEnv();
+    // 受管课程只读自己的配置。仅当启动器或独立入口查询时才读取项目 .env。
+    private static final class Local {
+        static final Map<String, String> CONFIG = loadDotEnv();
+    }
 
     private Env() {
     }
 
     public static Optional<String> find(String name) {
+        CourseRuntime owner = CourseRuntime.current();
+        if (owner != null) return Optional.ofNullable(owner.value(name)).filter(v -> !v.isEmpty());
         String sysVal = System.getenv(name);
         if (sysVal != null && !sysVal.isEmpty()) {
             return Optional.of(sysVal);
         }
-        return Optional.ofNullable(DOTENV.get(name)).filter(v -> !v.isEmpty());
+        return Optional.ofNullable(Local.CONFIG.get(name)).filter(v -> !v.isEmpty());
     }
 
     public static String getOrDefault(String name, String defaultValue) {

@@ -27,7 +27,12 @@ final class ModelHttp {
         }
         this.apiKey = apiKey;
         this.timeout = timeout;
-        client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
+        CourseRuntime owner = CourseRuntime.current();
+        client = owner == null ? newClient() : owner.modelClient();
+    }
+
+    static HttpClient newClient() {
+        return HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
     }
 
     HttpRequest post(String body) {

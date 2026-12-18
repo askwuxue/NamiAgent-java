@@ -29,17 +29,18 @@
 
     <modules>
         <module>common</module>
-        <module>l01-minimal-loop</module>
-        <module>l02-tools</module>
-        <module>l03-permissions</module>
-        <module>l04-context</module>
-        <module>l05-skills</module>
-        <module>l06-chat-apps</module>
-        <module>l07-scheduler-heartbeat</module>
-        <module>l08-mcp</module>
-        <module>l09-subagents</module>
-        <module>l10-planning</module>
-        <module>l11-memory</module>
+        <module>lessons—java/l01-minimal-loop</module>
+        <module>lessons—java/l02-tools</module>
+        <module>lessons—java/l03-permissions</module>
+        <module>lessons—java/l04-context</module>
+        <module>lessons—java/l05-skills</module>
+        <module>lessons—java/l06-chat-apps</module>
+        <module>lessons—java/l07-scheduler-heartbeat</module>
+        <module>lessons—java/l08-mcp</module>
+        <module>lessons—java/l09-subagents</module>
+        <module>lessons—java/l10-planning</module>
+        <module>lessons—java/l11-memory</module>
+        <module>launcher</module>
     </modules>
 
     <dependencies>
@@ -82,7 +83,7 @@
         <pluginManagement>
             <plugins>
                 <!--
-                  命令行运行入口：LANG=zh_CN.UTF-8 rlwrap -A ./mvnw -pl <模块> -am compile exec:java
+                  命令行运行入口：LANG=zh_CN.UTF-8 rlwrap -A ./mvnw -pl :<artifactId> -am compile exec:java
                   根级默认跳过，有 main 入口的子模块在自己的 pom.xml 里设 skip=false 并指定 exec.mainClass
                 -->
                 <plugin>

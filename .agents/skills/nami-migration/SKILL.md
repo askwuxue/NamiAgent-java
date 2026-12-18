@@ -16,7 +16,7 @@ description: >-
 
 ## 一、架构总纲速览（红线不可违背）
 
-1. **目录无损共存**：原仓库的 `lessons/lesson-01..11`（Python 参考原码）、`docs/01..18-*.md`（原教程）和 `web/index.html`（前端单页）**必须原样保留、严禁删改**。Java 模块并排建在仓库根目录：`pom.xml`、`common`、`l01-minimal-loop` ~ `l11-memory`、`nami-web`。
+1. **目录无损共存**：原仓库的 `lessons/lesson-01..11`（Python 参考原码）、`docs/01..18-*.md`（原教程）和 `web/index.html`（前端单页）**必须原样保留、严禁删改**。Java 课程 `l01-minimal-loop` 至 `l11-memory` 统一放在 `lessons—java/` 下。根 `pom.xml`、`common` 和规划中的 `nami-web` 位于仓库根目录。
 2. **每课独立快照**：`l01` ~ `l11` 每课都是**完整可独立运行、可独立测试**的快照模块（除均依赖极薄的 `common` 外，**课程模块之间严禁互相依赖**，例如 `l04` 绝不能依赖 `l03`，应将上一课代码拷入新包 `com.namiagent.lesson04` 后增量演进，以便相邻两课直接 `diff`）。唯一跨课依赖是 `nami-web` 依赖 `l11-memory` + `common`。
 3. **零重型框架**：
    - 运行期**严禁引入** Spring Boot 容器/Web、Lombok、第三方 OpenAI SDK、官方 MCP SDK、OkHttp 等。
@@ -42,7 +42,7 @@ description: >-
    - Java 代码采用显式工具注册（如 `BuiltinTools.registerAll(registry)`），不搞隐式 `static {}` 副作用；从 `main` 入口顺着一条清晰调用链即可读懂全流程。
 4. **双重验证（零成本单测 + 真机/演示验证）**：
    - 移植该课全部 `pytest` 用例为 JUnit 5 + AssertJ 测试（使用 `FakeLlmClient` / `FakeChannel`，不打真实网络），执行 `JAVA_HOME=$(/usr/libexec/java_home -v 21) ./mvnw verify` 确保全仓库测试 100% 通过。
-   - 若有命令行或 Web 入口且本机配了 `.env` / `API_KEY`（或 `--demo`），实跑一次验证（注意 Maven 单模块运行必带 `-am compile`：`./mvnw -pl <模块> -am compile exec:java`）。
+   - 若有命令行或 Web 入口且本机配了 `.env` / `API_KEY`（或 `--demo`），实跑一次验证（注意 Maven 单模块运行必带 `-am compile`，如 `./mvnw -pl :l02-tools -am compile exec:java`）。
 5. **更新两层记忆与密钥扫描**：
    - 更新本项目 `docs/memory/PROJECT.md`（原地改写当前已建成模块表与现状）和 `docs/memory/CHANGELOG.md`（顶部追加一条）。
    - 对照 `/Users/wuxue/project/dev-memory/USER.md` 速查表做 Java 知识检查：台账没有的新概念，先按使用者偏好讲解（先整体后细节、顺着 `main` 调用链讲、用 TypeScript 类比不用 Python 类比），再同步写入共享 `USER.md` 速查表与 `JAVA_DETAILS.md`（例子统一标 `` `[NamiAgent-java]` ``）。

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.namiagent</groupId>
+        <artifactId>nami-agent-java</artifactId>
+        <version>0.0.1-SNAPSHOT</version>
+    </parent>
+    <artifactId>launcher</artifactId>
+    <name>NamiAgent-java :: launcher</name>
+    <dependencies>
+        <dependency>
+            <groupId>com.namiagent</groupId>
+            <artifactId>common</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+    </dependencies>
+
+    <!-- 只在 ./nami 构建时导出运行类路径。课程与启动器共用 common 的依赖。 -->
+    <profiles>
+        <profile>
+            <id>nami-launcher</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>launcher-classpath</id>
+                                <phase>compile</phase>
+                                <goals><goal>exec</goal></goals>
+                                <configuration>
+                                    <skip>false</skip>
+                                    <executable>printf</executable>
+                                    <arguments><argument>%s</argument><classpath/></arguments>
+                                    <classpathScope>runtime</classpathScope>
+                                    <outputFile>${nami.classpath}</outputFile>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+</project>

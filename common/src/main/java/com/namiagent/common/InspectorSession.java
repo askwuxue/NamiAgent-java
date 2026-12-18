@@ -2,6 +2,7 @@ package com.namiagent.common;
 
 import com.namiagent.inspector.BrowserInput;
 import com.namiagent.inspector.LiveInspector;
+import com.namiagent.inspector.PanelSession;
 import java.io.IOException;
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -12,12 +13,14 @@ public final class InspectorSession implements Consumer<ObjectNode>, AutoCloseab
     private static InspectorSession current;
 
     private final boolean enabled;
-    private final LiveInspector panel;
+    private final PanelSession panel;
+    private final CourseRuntime owner;
     private final BrowserInput input;
     private final DiagnosticFilter filter;
     private final ToolReturns returns;
 
-    private InspectorSession(boolean enabled, LiveInspector panel, int lesson) {
+    InspectorSession(boolean enabled, PanelSession panel, int lesson) {
+        owner = CourseRuntime.current();
         this.enabled = enabled;
         this.panel = panel;
         filter = new DiagnosticFilter(Env.getOrDefault("API_KEY", ""), Env.getOrDefault("TG_BOT_TOKEN", ""));
@@ -36,6 +39,8 @@ public final class InspectorSession implements Consumer<ObjectNode>, AutoCloseab
     }
 
     private static InspectorSession start(int lesson, boolean defaultOn) {
+        CourseRuntime runtime = CourseRuntime.current();
+        if (runtime != null) return runtime.open(lesson);
         if (current != null) throw new IllegalStateException("当前进程已有课程入口");
         current = open(lesson, defaultOn);
         return current;
@@ -43,6 +48,8 @@ public final class InspectorSession implements Consumer<ObjectNode>, AutoCloseab
 
     /** exec:java 可能继续等待 HTTP 线程，普通观察入口不能只靠 JVM 退出钩子。 */
     static synchronized InspectorSession shared() {
+        CourseRuntime runtime = CourseRuntime.current();
+        if (runtime != null) return runtime.inspector();
         if (current == null) {
             current = open(0, false);
             if (current.panel != null) {
@@ -141,7 +148,8 @@ public final class InspectorSession implements Consumer<ObjectNode>, AutoCloseab
     public void interact(Turn turn) {
         if (input == null) throw new IllegalStateException("当前入口未启用网页交互");
         // 到这里为止各课的上下文、权限和工具都已就绪。初始化失败时不公布无效链接。
-        System.out.println("实时面板 " + panel.url());
+        if (owner != null) owner.ready();
+        else if (panel instanceof LiveInspector server) System.out.println("实时面板 " + server.url());
         try {
             while (!Thread.currentThread().isInterrupted()) {
                 String question = input.next();
@@ -165,7 +173,7 @@ public final class InspectorSession implements Consumer<ObjectNode>, AutoCloseab
     }
 
     ChatResponse observe(StreamingClient client, ChatRequest request) {
-        long id = StreamingClient.nextRequestId();
+        long id = client.allocateId();
         if (returns != null) returns.match(request.messages());
         ChatResponse result = client.create(request, id);
         if (returns != null) returns.remember(id, result.message());
@@ -183,8 +191,9 @@ public final class InspectorSession implements Consumer<ObjectNode>, AutoCloseab
 
     @Override
     public void close() {
+        if (panel != null) panel.close();
+        if (owner != null) return;
         synchronized (InspectorSession.class) {
-            if (panel != null) panel.close();
             if (current == this) current = null;
         }
     }

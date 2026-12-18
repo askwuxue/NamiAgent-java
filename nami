@@ -1,0 +1,29 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+root=$(pwd -P)
+cd "$root"
+
+if [ -z "${JAVA_HOME:-}" ] && [ -x /usr/libexec/java_home ]; then
+    JAVA_HOME=$(/usr/libexec/java_home -v 21 2>/dev/null || true)
+    export JAVA_HOME
+fi
+if [ -n "${JAVA_HOME:-}" ]; then
+    PATH="$JAVA_HOME/bin:$PATH"
+    export PATH
+fi
+if ! java -version 2>&1 | grep -Eq 'version "21([."]|-)'; then
+    echo '请将 JAVA_HOME 指向 JDK 21 后重试。' >&2
+    exit 1
+fi
+
+# 每次只读取本次成功构建的类路径，路径可能含空格。
+classpath=$(mktemp "${TMPDIR:-/tmp}/nami-classpath.XXXXXXXX")
+trap 'rm -f "$classpath"' EXIT
+if ! ./mvnw -q -Pnami-launcher "-Dnami.classpath=$classpath" compile || [ ! -s "$classpath" ]; then
+    echo '课程构建失败。请检查 JDK 21 和 Maven 编译错误后重试。' >&2
+    exit 1
+fi
+cp=$(cat "$classpath")
+rm -f "$classpath"
+exec java "-Dnami.root=$root" -cp "$cp" com.namiagent.launcher.Launcher

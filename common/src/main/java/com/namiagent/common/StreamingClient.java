@@ -20,6 +20,7 @@ import tools.jackson.databind.node.ObjectNode;
 public final class StreamingClient implements LlmClient, AutoCloseable {
     private static long lastRequestId;
     private final ModelHttp http;
+    private final CourseRuntime owner = CourseRuntime.current();
     private final Consumer<ObjectNode> events;
 
     public StreamingClient(String apiKey, String baseUrl, Consumer<ObjectNode> events) {
@@ -36,6 +37,10 @@ public final class StreamingClient implements LlmClient, AutoCloseable {
         return ++lastRequestId;
     }
 
+    long allocateId() {
+        return owner == null ? nextRequestId() : owner.nextRequestId();
+    }
+
     private static ObjectNode event(long requestId, String type) {
         return Json.mapper().createObjectNode().put("type", type)
                 .put("requestId", requestId).put("at", System.currentTimeMillis());
@@ -43,7 +48,7 @@ public final class StreamingClient implements LlmClient, AutoCloseable {
 
     @Override
     public ChatResponse create(ChatRequest request) {
-        return create(request, nextRequestId());
+        return create(request, allocateId());
     }
 
     public ChatResponse create(ChatRequest request, long requestId) {
@@ -253,6 +258,6 @@ public final class StreamingClient implements LlmClient, AutoCloseable {
 
     @Override
     public void close() {
-        http.client.close();
+        if (owner == null) http.client.close();
     }
 }
