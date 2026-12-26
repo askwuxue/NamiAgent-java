@@ -5,7 +5,8 @@
 > **架构与迁移蓝图位置（按需加载）**：完整的 Java 重写架构契约与 13 个模块逐课规格已落档至 [`.agents/skills/nami-migration/`](../../.agents/skills/nami-migration/SKILL.md)——**仅在执行课程迁移/新建模块任务时按需读取，普通问答与读代码严禁加载**。
 
 - 最后核对：2026-12-18，11 课已迁移并接入 [统一启动器与课程阅读指南](../../README.md#java-lessons)，可从浏览器切换课程、继续对话和按提问查看调用历史。
-- 远程仓库：`origin` 当前为 `https://github.com/askwuxue/NamiAgent-java.git`
+- 主仓库为 [askwuxue/nami-agent-java](https://github.com/askwuxue/nami-agent-java)，原 [askwuxue/NamiAgent-java](https://github.com/askwuxue/NamiAgent-java) 保留与 [aa1143/NamiAgent](https://github.com/aa1143/NamiAgent) 的 Fork 关系。
+- 本机这份克隆的 `main` 跟踪主仓库的 `origin/main`。`git pull` 从主仓库拉取，`git push` 依次推送到主仓库和原 Fork。两次推送独立执行，可用 `git remote get-url --push --all origin` 核对目标，只有 Fork 失败时可用 `git push fork main` 单独重试。重新克隆不会继承双推配置。
 
 ## 1. 背景与架构概要
 
