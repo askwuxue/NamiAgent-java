@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>实时调用面板回归检查</title>
+<link rel="icon" href="data:,">
+<!-- 在 common/src 运行 python3 -m http.server 8000 --bind 127.0.0.1，然后打开 /test/browser/inspector.html -->
+<pre id="report">正在检查…</pre>
+<iframe title="面板" width="1182" height="815" style="border:0"></iframe>
+<script type="module">
+const frame = document.querySelector('iframe');
+const report = document.querySelector('#report');
+const find = selector => frame.contentDocument.querySelector(selector);
+const paint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+const errors = [];
+function check(value, name) {
+  if (!value) throw new Error(name);
+}
+
+// 保留真实页面、布局和事件处理器，只替换网络边界。测试页面不访问运行中的课程。
+function offline() {
+  window.BroadcastChannel = undefined;
+  window.fetch = async url => url.endsWith('state') ? Response.json(window.snapshotData) : new Response('{}', {status:409});
+  window.EventSource = class extends EventTarget {
+    static OPEN = 1;
+    readyState = 1;
+    constructor(url) {
+      super();
+      window[url === 'changes' ? 'directory' : 'stream'] = this;
+    }
+    close() { this.readyState = 2; }
+    emit(data, id) {
+      this.onmessage({data:JSON.stringify(data), lastEventId:String(id)});
+    }
+  };
+}
+let version = 0, revision = 0;
+const courses = ['最小循环', '工具'].map((name, i) => ({
+  name, number:i+1, status:'ready', workspace:'/work/' + '长目录/'.repeat(24) + 'lesson-0' + (i+1)
+}));
+function select(current, instance = current) {
+  frame.contentWindow.directory.emit({seq:++version, version, current, instance, courses});
+}
+function state(round, answer, extra = {}) {
+  const data = {enabled:true, lesson:1, revision:++revision, round, busy:false,
+    text:'当前工作目录', answer, error:'', ...extra};
+  frame.contentWindow.snapshotData = data;
+  frame.contentWindow.stream.dispatchEvent(new MessageEvent('state', {data:JSON.stringify(data)}));
+}
+async function run() {
+  const source = await (await fetch('../../main/resources/inspector/inspector.html')).text();
+  const loaded = new Promise(resolve => frame.onload = resolve);
+  frame.srcdoc = source.replace('data-launcher="false"', 'data-launcher="true"')
+    .replace('<script>', () => '<script>(' + offline + ')();');
+  await loaded;
+  frame.contentWindow.addEventListener('error', e => errors.push(e.message));
+  select(1);
+  await checkPreview();
+  await checkHistory();
+  await checkLayout();
+  check(!errors.length, errors.join('\n'));
+}
+
+const lines = Array.from({length:7}, (_, i) => '第 ' + (i+1) + ' 行').join('\n');
+async function checkPreview() {
+  const text = '当前工作目录是：\n\n\x60\x60\x60\n/Users/demo/.nami-agent/launcher/work/lesson-01\n\x60\x60\x60';
+  state(1, text);
+  await paint();
+  const question = find('#question'), out = find('#termout');
+  const height = el => parseFloat(frame.contentWindow.getComputedStyle(el).lineHeight);
+  check(out.clientWidth > 980 && question.clientWidth === out.clientWidth, '问题与回答用满右侧');
+  check(question.clientHeight <= height(question)+1, '短问题不预留空行');
+  check(out.scrollHeight === out.clientHeight && out.textContent === text, '完整展示 5 行代码块');
+  state(1, text + '\n  第六行');
+  await paint();
+  check(out.scrollHeight === out.clientHeight, '6 行没有滚动条');
+  frame.width = 390;
+  state(1, '/folder'.repeat(20));
+  await paint();
+  check(out.scrollWidth === out.clientWidth && out.clientHeight > height(out)*2, '长路径折行');
+  frame.width = 1182;
+  await paint();
+  const expand = find('#expandAnswer');
+  state(1, text + '\n第六行');
+  await paint();
+  check(expand.hidden, '6 行无需展开');
+  state(1, lines);
+  await paint();
+  check(!expand.hidden && Math.abs(out.clientHeight - 6*height(out)) < 1, '第 7 行才折叠');
+  expand.click();
+  state(1, lines + '\n第八行');
+  await paint();
+  check(out.scrollHeight === out.clientHeight && expand.textContent === '收起', '展开后追加保持全文');
+  select(2);
+  state(1, lines, {lesson:2});
+  await paint();
+  check(find('#expandAnswer').textContent === '展开全文', '各课互不影响');
+  select(1);
+  await paint();
+  check(expand.textContent === '收起' && out.clientHeight > 7*height(out), '切回仍展开');
+  expand.click();
+  check(out.clientHeight < 7*height(out), '收起恢复预览');
+  expand.click();
+  state(2, lines);
+  await paint();
+  check(expand.textContent === '展开全文', '新一轮恢复默认');
+  state(2, '长路径/'.repeat(45), {text:lines});
+  await paint();
+  check(expand.hidden && question.scrollHeight > question.clientHeight, '长问题可滚动');
+  frame.width = 390;
+  await paint();
+  check(!expand.hidden, '窄屏重新判断溢出');
+  frame.width = 1182;
+  await paint();
+  check(expand.hidden, '加宽后收回展开按钮');
+}
+
+let id = 0;
+function emit(type, requestId, extra = {}) {
+  frame.contentWindow.stream.emit({type, requestId, at:Date.now(), ...extra}, ++id);
+}
+function request(requestId, round) {
+  emit('request', requestId, {round, body:{model:'mock', tools:[{function:{name:'list_dir'}}],
+    messages:[{role:'user',content:'当前工作目录'}]}});
+}
+
+async function checkHistory() {
+  const out = find('#termout');
+  state(3, '', {busy:true});
+  request(1, 3);
+  const long = (lines+'\n').repeat(8);
+  emit('delta', 1, {text:long});
+  await paint();
+  const answer = find('#answer');
+  check(answer.scrollTop > 0 && answer.scrollHeight > out.clientHeight, '完整回答跟随最新片段');
+  answer.scrollTop = 38;
+  emit('delta', 1, {text:'末尾'});
+  await paint();
+  check(answer.scrollTop === 38, '向上阅读时不跳到底部');
+  emit('response', 1, {message:{content:long+'末尾'}, status:200});
+  state(3, long + '末尾');
+  await paint();
+  check(answer.textContent === long+'末尾' && !out.textContent.includes('末尾'), '同一回答只显示一次');
+
+  // 同题分轮、乱序响应与迟到的工具结果
+  const all = selector => [...frame.contentDocument.querySelectorAll(selector)];
+  const titles = () => all('.round-toggle').map(el => el.textContent);
+  find('#draft').value = '未受理的问题';
+  find('#send').click();
+  await paint();
+  check(titles().length === 1 && !titles()[0].includes('未受理'), '被拒绝的输入不产生分组');
+  state(3, long+'末尾');
+  request(2, 4);
+  request(3, 4);
+  emit('response', 3, {message:{content:'最终回答'},status:200});
+  const calls = ['list_dir','read_file'].map(name => ({id:name, function:{name,arguments:'{}'}}));
+  emit('response', 2, {message:{tool_calls:calls},status:200});
+  await paint();
+  check(!titles().at(-1).includes('当前工作目录'), '无快照时不猜测问题');
+  state(4, '最终回答');
+  await paint();
+  check(!find('#turns') && !find('#courseSelect').disabled, '仅保留课程选择器');
+  check(titles().length === 2 && titles()[0].includes('第 3 轮当前工作目录1 次') &&
+    titles()[1].includes('第 4 轮当前工作目录2 次'), '相同提问按轮次正序排列，两个工具只计一次请求');
+  check(find('#round-3').hidden && !find('#round-4').hidden, '初始只展开最下方的最新轮');
+  const first = find('#round-4 .step');
+  check(first.textContent.includes('list_dir、read_file') && first.querySelector('.stamp').textContent &&
+    find('#answer').textContent === '最终回答', '乱序完成时保留发起顺序与计时');
+  for (const tool of calls) emit('tool_return', 2, {round:5, id:tool.id, result:'来自旧请求'});
+  await paint();
+  check(first.textContent.includes('已回传') && titles().length === 2, '迟到结果归回原始请求');
+  select(2, 20);
+  request(1);
+  request(2);
+  await paint();
+  check(!find('.round-toggle') && all('.step .num').map(el => el.textContent).join() === '01,02',
+    '缺少轮号时按发起顺序展示独立调用');
+  select(1);
+  await paint();
+
+  // 对照两轮时，详情保留原位置，审批跟随最新任务
+  const oldToggle = find('#round-3').previousElementSibling;
+  oldToggle.click();
+  check(find('#follow').hidden, '展开组不固定详情');
+  const previous = find('#round-3 .step');
+  previous.click();
+  await paint();
+  const fields = all('#fields .section:first-child details');
+  fields.forEach(el => el.querySelector('summary').click());
+  await paint();
+  const reader = find('#reader');
+  reader.scrollTop = 170;
+  const before = find('#fields').getBoundingClientRect().top;
+  oldToggle.focus({preventScroll:true});
+  state(5, '', {text:'新的一轮', busy:true});
+  await paint();
+  check(titles().at(-1).includes('第 5 轮新的一轮等待请求') && all('.step').length === 3, '新轮追加到底部，等待中不虚构请求');
+  request(4, 5);
+  emit('delta', 4, {text:'新的回答'});
+  await paint();
+  check(out.textContent.includes('调用 #1'), '概览使用当前轮次的调用编号');
+  state(5, lines, {text:'新的一轮', busy:true, pending:{name:'write_file', id:'new', expiresAt:Date.now()+60000}});
+  await paint();
+  check(frame.contentDocument.activeElement === oldToggle && !find('#round-3').hidden, '保留手动展开和焦点');
+  check(previous.getAttribute('aria-pressed') === 'true' && fields.every(el=>el.open && el.isConnected), '保留选中调用与字段');
+  check(Math.abs(find('#fields').getBoundingClientRect().top-before) < 2, '保留历史阅读位置');
+  check(find('#operation').textContent === 'write_file' && !find('#approval').hidden, '审批仍对应当前任务');
+  find('#round-5').previousElementSibling.click();
+  find('#follow').click();
+  await paint();
+  check(!find('#round-5').hidden && find('#answer').textContent === '新的回答', '恢复跟随并展开最新轮');
+  emit('response', 4, {status:200, message:{content:'新的回答'}});
+  state(5, '新的回答');
+  await paint();
+  previous.click();
+  await paint();
+  find('#fields summary').click();
+  await paint();
+  select(2, 20);
+  await paint();
+  check(find('#follow').hidden && !find('.round-toggle'), '切换不会串组或串选中状态');
+  select(1);
+  await paint();
+  check(find('#round-3 .step') === previous && previous.getAttribute('aria-pressed') === 'true'
+    && find('#fields details').open, '切回恢复选择和字段');
+
+  // 固定记录、淘汰、重置与实例更换
+  for (let n=6; n<=18; n++) {
+    request(n, n);
+    emit('response', n, {message:{content:'结果'+n}, status:200});
+  }
+  state(18, '结果18');
+  await paint();
+  check(titles().length === 11 && !find('#round-8') && find('#round-9') && find('#round-3'), '保留最近 10 条与固定调用');
+  check(all('.round-list').every(el => el.childElementCount > 0), '没有残留空组');
+  find('#follow').click();
+  await paint();
+  check(titles().length === 10 && !find('#round-3'), '解除固定后清理超出容量的历史');
+  check(titles().every((title,i) => title.startsWith('第 ' + (9+i) + ' 轮')), '跨过第 10 轮后仍按轮次正序显示');
+  const list = find('#steps');
+  check(find('#round-18 .step').getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom + 1,
+    '恢复跟随时定位到列表末尾的当前请求');
+  state(19, '', {busy:true});
+  await paint();
+  check(titles().at(-1).includes('等待请求') && list.scrollTop + list.clientHeight >= list.scrollHeight - 1,
+    '长列表跟随底部等待中的新一轮');
+  state(19, '');
+  await paint();
+  find('#round-18 .step').click();
+  await paint();
+  emit('reset');
+  request(18, 18);
+  emit('response', 18, {message:{content:'恢复的结果'}, status:200});
+  await paint();
+  check(titles().length === 1 && !previous.isConnected && find('#follow').hidden &&
+    find('#answer').textContent === '恢复的结果', '游标过期后重建保留记录');
+  select(1, 22);
+  state(1, '');
+  await paint();
+  check(!find('.step') && !find('.round-toggle') && find('#follow').hidden, '新实例无旧记录');
+
+  // 模拟后台标签页在两帧之间连续收到多轮事件
+  for (const n of [1,2,3]) {
+    state(n, '', {text:'问题' + n, busy:true});
+    request(n,n);
+    emit('response', n, {status:200,message:{content:'回答'}});
+  }
+  await paint();
+  check(titles().length === 3 && titles().every((t,i) => t.includes('问题'+(i+1))), '两次绘制之间的各轮标题仍按正序保留');
+  for (let n=4; n<=15; n++) {
+    request(n,3);
+    emit('response', n, {status:200,message:{content:'回答'}});
+  }
+  await paint();
+  const last = find('#steps [aria-pressed=true]');
+  check(last.querySelector('.num').textContent === '13' && find('#heading').textContent.includes('#13'),
+    '淘汰旧调用后本轮编号保持稳定');
+  check(last.getBoundingClientRect().bottom <= find('#steps').getBoundingClientRect().bottom+1, '最新调用完全可见');
+}
+
+async function checkLayout() {
+  select(1, 23);
+  state(1, '');
+  await paint();
+  check(find('main .title #residents').textContent === '已启动 2/2', '信息行保留已启动课数');
+  for (const width of [912,1182]) {
+    frame.width = width;
+    await paint();
+    const top = find('.terminal').getBoundingClientRect().top;
+    console.log(width, 'px 视口，概览顶部', top);
+    check(top <= 96 && find('#pathToggle').getBoundingClientRect().top < 90, '桌面两行顶部');
+  }
+  frame.width = 390;
+  state(1, '', {error:'操作失败 ' + '不可用'.repeat(26)});
+  request(1, 1);
+  emit('error', 1, {text:'操作失败'});
+  await paint();
+  function noOverflow() {
+    for (const selector of ['html','.bar','#reader','#composer','#steps','.grid']) {
+      const el = find(selector);
+      check(el.scrollWidth <= el.clientWidth, selector+' 不应横向滚动');
+    }
+  }
+  noOverflow();
+  const path = find('#pathToggle'), workspace = find('#workspace');
+  check(workspace.scrollWidth > workspace.clientWidth && workspace.textContent.endsWith('lesson-01'), '保留路径末尾');
+  path.click();
+  await paint();
+  check(workspace.scrollWidth === workspace.clientWidth && workspace.clientHeight > 40, '完整路径换行');
+  noOverflow();
+  path.click();
+  state(2, '', {busy:true, pending:{name:'write_file', detail:lines, id:'confirm', expiresAt:Date.now()+60000}});
+  request(2, 2);
+  await paint();
+  noOverflow();
+  const box = selector => find(selector).getBoundingClientRect();
+  check(box('#courseSelect').top >= box('#quitAll').bottom && box('#reader').bottom <= box('#composer').top+1 &&
+    box('#approval').bottom <= box('#draft').top && box('#draft').right <= box('#send').left, '窄屏操作区域不重叠');
+  check(box('#steps').bottom <= box('#fields').top, '窄屏列表和详情纵向排列');
+}
+
+run().then(() => { report.textContent = 'PASS'; }).catch(e => { report.textContent = 'FAIL ' + e.stack; });
+</script>

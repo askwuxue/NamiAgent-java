@@ -11,16 +11,24 @@
 *{box-sizing:border-box}body{margin:0;font:14px/1.55 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
 h1,h2,p,pre{margin:0}button,select,summary{font:inherit;color:inherit;cursor:pointer}button{border:0;background:transparent;padding:0}button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--focus);outline-offset:1px}
 [hidden]{display:none!important}svg{flex:none;vertical-align:middle}code,pre,.mono{font-family:var(--mono);font-size:13px}
-.bar{height:64px;background:var(--paper);border-bottom:1px solid var(--line)}.wrap{width:min(1120px,94%);margin:auto}.flex,.between{display:flex;align-items:center;gap:10px}.between{justify-content:space-between}.bar .wrap{height:100%}.mark{width:30px;height:30px;color:white;background:#117663;border-radius:9px;display:grid;place-items:center}
+.bar{min-height:48px;background:var(--paper);border-bottom:1px solid var(--line)}.wrap{width:min(1120px,94%);margin:auto}.flex,.between{display:flex;align-items:center;gap:10px}.between{justify-content:space-between}.bar .wrap{min-height:48px;padding:6px 0}.mark{width:30px;height:30px;color:white;background:#117663;border-radius:9px;display:grid;place-items:center}
 .brand{font-size:17px;letter-spacing:-.5px;font-weight:680}.sep{height:15px;width:1px;background:var(--line);margin:0 4px}.lesson,.muted{color:var(--muted);font-size:13px}.tag{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:7px;color:var(--accent);background:var(--wash);font-size:12px;font-weight:550}
-main.wrap{padding:25px 0}.title{margin-bottom:17px;gap:12px}h1{font-size:23px;letter-spacing:-.6px;font-weight:650}.title p{margin-top:3px;color:var(--muted);font-size:13px}
+main.wrap{padding:7px 0 14px}.title{margin-bottom:7px;gap:12px}h1{font-size:23px;letter-spacing:-.6px;font-weight:650}.title p{margin-top:3px;color:var(--muted);font-size:13px}
 
 .terminal{border-radius:14px;background:#12232d;color:#e7eff4;padding:15px 20px 18px;box-shadow:0 2px 4px #14232d0c}.terminal .caption{color:#aec2ce;font:12px var(--mono);height:18px}.prompt{color:#73d9b9;font-weight:600}.termline{display:flex;gap:11px;align-items:baseline;font-size:14px;margin-top:10px;overflow-wrap:anywhere}.termline .leading{white-space:nowrap;min-width:42px}.terminal #termout{line-height:1.7;min-height:24px;color:#c8d9e4}.terminal #termout.final{color:#f0f7fa}
 .cursor:after{content:"";display:inline-block;height:1.06em;width:6px;background:#67dbae;vertical-align:-.16em;margin-left:4px;animation:pulse 1s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.2}}
 .grid{display:grid;grid-template-columns:minmax(236px,29%) minmax(0,1fr);gap:16px;margin:16px 0}.panel{border:1px solid var(--line);border-radius:14px;background:var(--paper);min-width:0;box-shadow:0 2px 5px #10233603}
 .heading{padding:14px 17px;border-bottom:1px solid var(--line);min-height:53px}h2{font-size:15px;font-weight:630}.small{font-size:12px;color:var(--muted)}.heading .tag{padding:3px 9px;border-radius:20px}
-#count{font:12px var(--mono);color:var(--muted)}#steps{display:flex;flex-direction:column;gap:5px;padding:9px}
+#count{font:12px var(--mono);color:var(--muted)}
+#steps{display:flex;flex-direction:column;gap:5px;padding:9px}
+.round{flex:none;min-width:0}
+.round+.round{border-top:1px solid var(--line);padding-top:4px}
+.round-toggle{display:grid;grid-template-columns:8px auto minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;padding:9px 6px;text-align:left;font-size:12px;font-weight:600;color:var(--muted);border-radius:7px}
+.round-toggle:hover{background:var(--soft)}
+.round-toggle b{font-size:13px;color:var(--ink);font-weight:550;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.round-toggle .small{font-weight:400}
+.round-list{display:grid;gap:4px}
 .step{display:grid;grid-template-columns:30px minmax(0,1fr) auto;text-align:left;width:100%;column-gap:9px;row-gap:4px;align-items:center;padding:12px 10px;border-radius:9px;border:1px solid transparent}
 .step:hover,.field:hover>summary,summary:hover{background:var(--soft)}.step[aria-pressed=true]{border-color:#85c4b3;background:var(--wash)}
 .num{grid-area:1/1/3/2;font:12px var(--mono);background:var(--soft);border:1px solid var(--line);border-radius:9px;height:30px;display:grid;place-items:center}.step[aria-pressed=true] .num{color:white;background:#137965;border-color:transparent}
@@ -28,8 +36,8 @@ main.wrap{padding:25px 0}.title{margin-bottom:17px;gap:12px}h1{font-size:23px;le
 #follow{font-size:12px;color:var(--accent);font-weight:550;min-height:26px}.auto{margin:0 12px;padding:9px 5px 12px;border-top:1px solid var(--line)}
 #fields{padding:0 18px 13px}.section{padding-top:14px}.label{font-size:13px;font-weight:620;display:flex;align-items:center;gap:7px}.label i{color:var(--accent);font:16px var(--mono);font-weight:600}.section+.section{border-top:1px solid var(--line);margin-top:6px}.section>.between{margin-bottom:6px;flex-wrap:wrap;gap:3px 12px}
 summary{list-style:none;border-radius:6px;overflow-wrap:anywhere}summary::-webkit-details-marker{display:none}
-summary:before{content:"";display:inline-block;width:6px;height:6px;border-right:1.6px solid var(--muted);border-bottom:1.6px solid var(--muted);transform:rotate(-45deg);margin-right:4px;flex:none}
-details[open]>summary:before{transform:rotate(45deg);translate:0 -2px}
+summary:before,.round-toggle:before{content:"";display:inline-block;width:6px;height:6px;border-right:1.6px solid var(--muted);border-bottom:1.6px solid var(--muted);transform:rotate(-45deg);margin-right:4px;flex:none}
+details[open]>summary:before,.round-toggle[aria-expanded=true]:before{transform:rotate(45deg);translate:0 -2px}
 .field>summary{display:flex;align-items:center;gap:9px;padding:8px 7px}.key{font:13px var(--mono);font-weight:550;color:var(--code);min-width:95px}
 .hint{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 pre{color:var(--code);background:var(--soft);padding:12px 15px;border-radius:8px;overflow-wrap:anywhere;white-space:pre-wrap;line-height:1.6;font-size:12px;margin:2px 0 7px}
@@ -37,19 +45,24 @@ pre{color:var(--code);background:var(--soft);padding:12px 15px;border-radius:8px
 #answer{padding:10px 13px;background:var(--wash);border-radius:8px;line-height:1.8;margin:7px 0;overflow-wrap:anywhere}
 .dot{height:7px;width:7px;background:currentColor;border-radius:50%;display:inline-block;flex-shrink:0}.playing .dot{animation:pulse 1s ease-in-out infinite}.dim{color:var(--muted);background:var(--soft)}
 #waiting{padding:16px 5px 9px;color:var(--muted);font-size:13px}#empty{padding:42px 16px;text-align:center;color:var(--muted)}
-#events>summary{padding:14px 17px;display:flex;align-items:center;gap:12px}.right{margin-left:auto}
-#frames{padding:0 15px 10px}#frames>details{border-top:1px solid var(--line)}#frames summary{display:grid;grid-template-columns:8px 62px 106px minmax(0,1fr);align-items:center;gap:9px;padding:8px 6px;font-size:12px;color:var(--muted)}
-#frames .time{font:12px var(--mono)}#frames code{color:var(--method);font-size:12px}.footer{font-size:12px;color:var(--muted);text-align:center;padding:17px 0 0}
-@media(max-width:780px){.wrap{width:94%}.grid{display:block}.grid aside{margin-bottom:12px}#steps{flex-direction:row;flex-wrap:wrap;gap:6px}.step{flex:1;min-width:96px;display:flex;flex-wrap:wrap;gap:6px;padding:8px}.step .small,.step .stamp{display:none}.step .num{width:23px;height:23px;border-radius:6px;font-size:11px}.step b{font-size:12px}.auto{padding:4px 2px}.title p{font-size:12px}.bar{height:55px}main.wrap{padding:16px 0}.heading{min-height:44px;padding:10px 14px}.terminal{padding:13px 15px}.lesson,.sep{display:none}}
-@media(max-width:475px){.wrap{width:95%}.title{align-items:flex-start}h1{font-size:19px}.mono{font-size:12px}.step{min-width:78px;text-align:center;padding:6px 4px;justify-content:center}.step .num{display:none}#fields{padding:0 10px 10px}.bar .tag{font-size:11px}.field>summary{min-height:40px}.key{min-width:78px;font-size:12px}.terminal .caption{font-size:11px}#frames summary{grid-template-columns:8px 52px 91px minmax(0,1fr);gap:6px}#frames{padding:0 7px}.termline{gap:6px}.termline .leading{min-width:36px}.hint{font-size:12px}.brand{font-size:15px}}
+.right{margin-left:auto}
+.footer{font-size:12px;color:var(--muted);text-align:center;padding:17px 0 0}
+@media(max-width:780px){.wrap{width:94%}.grid{display:block}.grid aside{margin-bottom:12px}.step{padding:8px}.step .num{width:23px;height:23px;border-radius:6px;font-size:11px}.step b{font-size:12px}.auto{padding:4px 2px}.title p{font-size:12px}.heading{min-height:44px;padding:10px 14px}.terminal{padding:13px 15px}.lesson,.sep{display:none}}
+@media(max-width:475px){.wrap{width:95%}.title{align-items:flex-start}h1{font-size:19px}.mono{font-size:12px}#fields{padding:0 10px 10px}.bar .tag{font-size:11px}.field>summary{min-height:40px}.key{min-width:78px;font-size:12px}.terminal .caption{font-size:11px}.termline{gap:6px}.termline .leading{min-width:36px}.hint{font-size:12px}.brand{font-size:15px}}
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#10181e;--paper:#18232c;--ink:#e6edf0;--muted:#a2b7c5;--line:#30414b;--soft:#1f303c;--wash:#183f3a;--accent:#7ae4be;--code:#a8d8f4;--method:#c8b6fa}.terminal{background:#091419}.step[aria-pressed=true]{border-color:#367b6d}}
 @media(prefers-reduced-motion:reduce){.cursor:after,.playing .dot{animation:none}}
 
 select{display:block;max-width:100%;width:min(320px,35vw);color:var(--ink);background:var(--paper);padding:8px 12px;border:1px solid var(--line);border-radius:9px;text-overflow:ellipsis}
 select:disabled{cursor:default}
-#question,#termout,#answer{white-space:pre-wrap;min-width:0;overflow:auto;scrollbar-gutter:stable;overflow-wrap:anywhere}
-#question{max-height:4.7em}#termout{max-height:6.8em}#answer{max-height:42vh}
-#steps{max-height:49vh;overflow:auto}#steps:empty{padding:0}
+#question,#termout,#answer{white-space:pre-wrap;min-width:0;overflow:auto;overflow-wrap:anywhere}
+#question,.term-answer{flex:1 1 0;min-width:0}
+#question,#termout{max-height:6lh}
+#termout{overflow:clip}
+#termout.expanded{max-height:none}
+#expandAnswer{margin-top:4px;padding:3px 0;font-size:13px;color:#73d9b9}
+#expandAnswer:hover{text-decoration:underline}
+#answer{max-height:42vh;scrollbar-gutter:stable}
+#steps{position:relative;max-height:49vh;overflow:auto;overflow-anchor:none}#steps:empty{padding:0}
 .step{flex-shrink:0}.step b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #msg{overflow-wrap:anywhere}#follow{white-space:nowrap}
 #model,.value{overflow-wrap:anywhere}.key{max-width:54%;overflow-wrap:anywhere}
@@ -58,7 +71,6 @@ select:disabled{cursor:default}
 .tool .between{flex-wrap:wrap;gap:5px;overflow-wrap:anywhere;padding:3px 0}
 .warning{color:#a52d28;background:#fff1ed;border-radius:7px;padding:7px 10px;overflow-wrap:anywhere;white-space:pre-wrap}
 #termout.warning{color:#ffbbb7;background:none;padding:0}
-#more{display:block;margin:8px auto 15px;color:var(--accent);font-size:13px}
 @media(min-width:781px){aside.panel{position:sticky;top:16px;align-self:start}}
 @media(max-width:780px){.title{flex-direction:column;align-items:stretch}select{width:100%}#steps{max-height:23vh}.step b{max-width:100%}}
 @media(prefers-color-scheme:dark){.warning{color:#ffbdba;background:#482b2a}}
@@ -100,15 +112,15 @@ textarea:focus,#note:focus{outline:2px solid var(--accent);outline-offset:-1px;b
 /* 统一入口的导航留在阅读区外，切换课程时不必先滚回页首。 */
 #inspector{display:contents}
 [data-launcher=true] #inspector:not(.mounted){display:none}
-[data-launcher=true] .bar{flex:none;height:auto}
-[data-launcher=true] .bar .wrap{min-height:62px;padding:10px 0;gap:14px}
-[data-launcher=true] .bar button{font-size:13px;white-space:nowrap;padding:7px 8px;border-radius:7px}
+[data-launcher=true] .bar{flex:none}
+[data-launcher=true] .bar .wrap{gap:14px}
+[data-launcher=true] .bar button{font-size:13px;white-space:nowrap;padding:6px 8px;border-radius:7px}
 [data-launcher=true] .bar button:disabled,.course-row:disabled{cursor:default}
 [data-launcher=true] .bar button:disabled{opacity:.45}
 #navigation{gap:4px;min-width:0}
 #navigation button{display:flex;gap:3px;align-items:center}
 #navigation button:enabled:hover{background:var(--wash);color:var(--accent)}
-#courseSelect{width:min(260px,29vw);font-weight:550;padding:7px 10px;min-width:0}
+#courseSelect{width:min(260px,29vw);font-weight:550;padding:5px 10px;min-width:0}
 #quitAll{color:var(--muted)}#quitAll:enabled:hover{color:#a52d28;background:#fff1ed}
 #launchNotice{flex:none;font-size:13px;padding:8px 12px;text-align:center;overflow-wrap:anywhere}
 #launchNotice:not(.warning){background:var(--wash);color:var(--accent)}
@@ -124,20 +136,21 @@ textarea:focus,#note:focus{outline:2px solid var(--accent);outline-offset:-1px;b
 .course-row .status{font-size:12px;color:var(--accent)}
 .course-row .arrow{color:var(--muted)}
 .course-row:enabled:hover .arrow{color:var(--accent)}
-[data-launcher=true] main .title>div{min-width:0}
-#pathToggle{display:flex;max-width:100%;margin-top:3px;gap:6px;align-items:baseline;color:var(--muted);font-size:12px;text-align:left}
+main .title h1{font-size:17px;line-height:1.55}
+main .title .flex{flex:none;gap:8px}
+#pathToggle{display:flex;min-width:0;max-width:100%;gap:6px;align-items:baseline;color:var(--muted);font-size:12px;text-align:left}
 #pathToggle:hover{color:var(--accent)}
+#pathToggle:after{content:"";width:6px;height:6px;flex:none;border:solid currentColor;border-width:0 1px 1px 0;transform:translateY(-3px) rotate(45deg);margin:0 3px}
+#pathToggle[aria-expanded=true]:after{transform:rotate(225deg)}
 #pathToggle>span:first-child{flex:none}
-#workspace{font:12px/1.6 var(--mono);overflow-wrap:anywhere;user-select:text}
+#workspace{min-width:0;font:12px/1.6 var(--mono);overflow-wrap:anywhere;user-select:text}
 #pathToggle[aria-expanded=false] #workspace{direction:rtl;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-[data-launcher=true] #turns{flex:none}
-[data-launcher=true] main.wrap{padding:18px 0}
 @media(max-width:940px){
   [data-launcher=true] .bar .sep,[data-launcher=true] .bar .lesson{display:none}
   #navigation{gap:2px}#navigation button{padding:7px 5px}
 }
 @media(max-width:780px){
-  [data-launcher=true] .bar .wrap{gap:7px;flex-wrap:wrap;padding:8px 0;min-height:52px}
+  [data-launcher=true] .bar .wrap{gap:4px 7px;flex-wrap:wrap}
   #navigation{order:3;width:100%;justify-content:space-between;gap:5px}
   #courseSelect{width:auto;flex:1}
   #launcherInfo{gap:5px}
@@ -145,8 +158,7 @@ textarea:focus,#note:focus{outline:2px solid var(--accent);outline-offset:-1px;b
   #catalog .title{align-items:flex-start}
   .course-row{grid-template-columns:30px 1fr auto 16px;gap:8px;padding:9px 6px}
   .course-row .muted{display:none}
-  [data-launcher=true] main.wrap{padding:10px 0}
-  [data-launcher=true] main .title{gap:6px;margin-bottom:10px}
+  main .title{gap:4px}
 }
 @media(max-width:430px){
   [data-launcher=true] .bar .brand{font-size:14px}
@@ -185,24 +197,26 @@ textarea:focus,#note:focus{outline:2px solid var(--accent);outline-offset:-1px;b
 <div id="reader">
 <main class="wrap">
   <div class="title between">
-    <div>
-      <div class="flex"><h1>实时调用</h1></div>
-      <p>选择调用或展开字段即可固定详情。</p>
-      <button id="pathToggle" hidden aria-expanded="false" title="展开或收起完整路径">
-        <span>练习目录 ·</span><span id="workspace"><bdi dir="ltr"></bdi></span>
-      </button>
-    </div>
-    <select id="turns" aria-label="选择历史记录" disabled><option>等待第一条请求</option></select>
+    <div class="flex"><h1>实时调用</h1></div>
+    <button id="pathToggle" hidden aria-expanded="false" title="展开或收起完整路径">
+      <span>练习目录 ·</span><span id="workspace"><bdi dir="ltr"></bdi></span>
+    </button>
   </div>
   <section class="terminal" aria-label="请求概览">
     <div class="caption between"><span id="caption">❯_ &nbsp;当前请求</span><span id="elapsed"></span></div>
     <div class="termline"><span class="leading prompt">你 &gt;</span><span id="question">等待课程发起请求</span></div>
-    <div class="termline"><span class="leading prompt" id="lead">状态</span><span id="termout">等待连接…</span></div>
+    <div class="termline">
+      <span class="leading prompt" id="lead">状态</span>
+      <div class="term-answer">
+        <div id="termout"><div id="previewText">等待连接…</div></div>
+        <button id="expandAnswer" aria-controls="termout" aria-expanded="false" hidden>展开全文</button>
+      </div>
+    </div>
   </section>
   <div class="grid">
     <aside class="panel">
       <div class="heading between"><h2>调用过程</h2><span id="count">0 次</span></div>
-      <div id="steps"></div>
+      <div id="steps" role="group" aria-label="按提问查看调用"></div>
       <div class="auto between"><span id="msg" class="small">正在跟随最新调用</span><button id="follow" hidden>跟随最新调用 ↓</button></div>
     </aside>
     <section class="panel">
@@ -211,11 +225,6 @@ textarea:focus,#note:focus{outline:2px solid var(--accent);outline-offset:-1px;b
       <div id="fields" hidden></div>
     </section>
   </div>
-  <details class="panel" id="events">
-    <summary><h2>SSE 事件记录</h2><span class="right small" id="received">0 条</span></summary>
-    <div id="frames"></div>
-    <button id="more" hidden>更多事件</button>
-  </details>
   <p class="footer" id="privacy">本机只读 · 仅显示当前会话的近期记录 · 请勿分享链接</p>
 </main>
 </div>
@@ -325,6 +334,31 @@ let source, routePrefix, timer, positions = [];
 // 有明确轮次的课程按轮组织。其他课程的请求彼此独立，按 requestId 关联交错的片段。
 const historyByTurn = new Map();
 const byRequest = new Map();
+// 展示分组不改变原始调用的归属与淘汰单位。只有明确的轮次才可以合并。
+const rounds = new Map();
+let navigationChanged = true;
+function roundFor(number) {
+  if (!rounds.has(number)) rounds.set(number, {number, issued:0, items:[]});
+  return rounds.get(number);
+}
+function groupCalls() {
+  const singles = [];
+  const retained = new Set();
+  for (const row of rounds.values()) row.items = [];
+  for (const turn of historyByTurn.values()) {
+    if (turn.round > 0) {
+      const row = roundFor(turn.round);
+      retained.add(row);
+      row.items.push(...turn.steps);
+    } else singles.push(...turn.steps);
+  }
+  if (course?.busy && course.round > 0) retained.add(roundFor(course.round));
+  for (const [number, row] of rounds) {
+    if (!retained.has(row)) rounds.delete(number);
+  }
+  const groups = [...retained].sort((a, b) => a.number - b.number);
+  return {groups, singles};
+}
 let size = 0, lastId = 0, latest, pinned, shown, selected, updateDetails;
 let frame;
 function repaint() {
@@ -337,9 +371,9 @@ function trimHistory() {
     const turn = finished.shift();
     if (turn === latest || turn === pinned?.turn) continue;
     historyByTurn.delete(turn.id);
+    navigationChanged = true;
     for (const step of turn.steps) byRequest.delete(step.requestId);
     size -= turn.size;
-    turn.option.remove();
   }
 }
 
@@ -347,9 +381,11 @@ function receive(ev, id, bytes) {
   if (ev.type === 'reset') {
     historyByTurn.clear();
     byRequest.clear();
+    rounds.clear();
+    navigationChanged = true;
     size = lastId = 0;
     pinned = latest = null;
-    $('turns').replaceChildren();
+    revealLatest = false;
     repaint();
     return;
   }
@@ -359,23 +395,26 @@ function receive(ev, id, bytes) {
   const key = grouped ? ev.turn : ev.requestId;
   if (ev.type === 'turn_start' || (!grouped && ev.type === 'request')) {
     const text = grouped ? ev.text : ev.body.messages.findLast(m => m.role === 'user')?.content || '无用户消息';
-    const label = grouped ? '第 ' + key + ' 轮' : '调用 #' + key;
-    const option = node('option', '', label + ' · ' + brief(text));
-    option.value = key;
-    if (!latest) $('turns').replaceChildren();
-    $('turns').append(option);
-    latest = {id:key, grouped, text, round:ev.round, at:ev.at, steps:[], events:[], size:0, option};
+    const round = ev.round > 0 ? ev.round : ev.turn;
+    if (round > 0) {
+      const question = grouped ? text : course?.round === round ? course.text : null;
+      if (question) roundFor(round).question = brief(question);
+    }
+    latest = {id:key, grouped, text, round, at:ev.at, steps:[], size:0};
+    navigationChanged = true;
     historyByTurn.set(key, latest);
   }
   const turn = historyByTurn.get(key);
   if (!turn) return;
-  turn.events.push({ev, id});
   turn.size += bytes;
   size += bytes;
   if (ev.type === 'request') {
-    const step = {id:ev.step ?? key, requestId:ev.requestId, body:ev.body, at:ev.at,
+    // 编号在本次请求到达时确定，前面的历史被淘汰后也不重排。
+    const number = ev.step ?? (turn.round > 0 ? ++roundFor(turn.round).issued : ev.requestId);
+    const step = {number, requestId:ev.requestId, body:ev.body, at:ev.at,
       turn, text:'', thought:'', parts:0, tools:[]};
     turn.steps.push(step);
+    navigationChanged = true;
     byRequest.set(ev.requestId, step);
   }
   const step = byRequest.get(ev.requestId);
@@ -445,11 +484,46 @@ function state(step) {
   if (step.text) return '生成中';
   return step.thought ? '思考中' : '等待模型';
 }
+// 观察未裁切的正文，换行、字号变化和切课重新挂载时都能按实际行数判断。
+const out = $('termout');
+const expand = $('expandAnswer');
+let previewKey;
+const reader = $('reader');
+const grid = panel.querySelector('.grid');
+// 保留正在阅读的历史详情与视口的相对位置，包括展开按钮异步出现时的高度变化。
+function keepPosition(update) {
+  const top = pinned && reader.scrollTop ? grid.getBoundingClientRect().top : null;
+  update();
+  if (top === null || top >= reader.getBoundingClientRect().bottom) return;
+  const delta = grid.getBoundingClientRect().top - top;
+  if (delta) reader.scrollTop += delta;
+}
+const previewSize = new ResizeObserver(([entry]) => {
+  if (!entry.contentRect.width) return;
+  const fits = entry.contentRect.height <= 6 * parseFloat(getComputedStyle(out).lineHeight) + 0.5;
+  if (expand.hidden !== fits) keepPosition(() => { expand.hidden = fits; });
+});
+function expandAnswer(open) {
+  out.classList.toggle('expanded', open);
+  expand.setAttribute('aria-expanded', String(open));
+  expand.textContent = open ? '收起' : '展开全文';
+}
+expand.onclick = () => expandAnswer(!out.classList.contains('expanded'));
+function showPreview(key, text) {
+  if (previewKey !== key) {
+    previewKey = key;
+    expandAnswer(false);
+    $('question').scrollTop = 0;
+  }
+  put('previewText', text);
+}
+
 function displayText(el, value, streaming) {
+  const changed = el.textContent !== value;
+  const follow = changed && !pinned && el.scrollHeight - el.clientHeight - el.scrollTop <= 2;
   el.classList.toggle('cursor', streaming);
-  if (el.textContent === value) return;
-  el.textContent = value;
-  if (!pinned) el.scrollTop = el.scrollHeight;
+  if (changed) el.textContent = value;
+  if (follow) el.scrollTop = el.scrollHeight;
 }
 
 // 选中另一条请求时才重建详情。新片段只更新文字，保留打开的字段和滚动位置。
@@ -523,57 +597,107 @@ function stepView(step) {
 
 function choose(turn, step) {
   pinned = {turn, step};
+  const row = rounds.get(turn.round);
+  if (row && !row.list.hidden) row.open = true;
   repaint();
 }
-function updateSteps(turn, step) {
-  const steps = $('steps');
-  const items = turn.grouped ? turn.steps : [...byRequest.values()];
-  put('count', items.length + ' 次');
-  if (steps.firstChild?.item !== items[0]) steps.replaceChildren();
-  for (const [i, item] of items.entries()) {
-    let button = steps.children[i];
-    if (button?.item !== item) {
-      button?.remove();
-      button = node('button', 'step');
-      button.append(node('span', 'num', String(item.id).padStart(2, '0')),
-        node('b'), node('span', 'stamp'), node('span', 'small'));
-      button.item = item;
-      button.onclick = () => choose(item.turn, item);
-      steps.insertBefore(button, steps.children[i] ?? null);
-    }
+const steps = $('steps');
+let revealLatest = false;
+function stepButton(item) {
+  if (!item.button) {
+    const button = node('button', 'step');
+    button.append(node('span', 'num', String(item.number).padStart(2, '0')),
+      node('b'), node('span', 'stamp'), node('span', 'small'));
+    button.onclick = () => choose(item.turn, item);
+    button.title = '请求 #' + item.requestId;
+    item.button = button;
+  }
+  return item.button;
+}
+function toggleRound(row, open) {
+  row.toggle.setAttribute('aria-expanded', String(open));
+  row.list.hidden = !open;
+}
+// 仅插入新节点、移除淘汰的记录，保留已有按钮的键盘焦点和展开状态。
+function syncRows(parent, children) {
+  const keep = new Set(children);
+  for (const el of [...parent.children]) if (!keep.has(el)) el.remove();
+  children.forEach((el, i) => {
+    if (parent.children[i] !== el) parent.insertBefore(el, parent.children[i] ?? null);
+  });
+}
+function roundView(row, newest) {
+  if (!row.box) {
+    row.box = node('div', 'round');
+    row.toggle = node('button', 'round-toggle');
+    row.list = node('div', 'round-list');
+    row.list.id = 'round-' + row.number;
+    row.toggle.setAttribute('aria-controls', row.list.id);
+    row.toggle.append(node('span', '', '第 ' + row.number + ' 轮'), node('b'), node('span', 'small'));
+    row.toggle.onclick = () => {
+      row.open = row.list.hidden;
+      toggleRound(row, row.open);
+    };
+    row.box.append(row.toggle, row.list);
+  }
+  row.toggle.children[1].textContent = row.question || '';
+  row.toggle.title = row.question || '';
+  row.toggle.lastChild.textContent = row.items.length ? row.items.length + ' 次' : '等待请求';
+  toggleRound(row, row.open ?? newest);
+  syncRows(row.list, row.items.map(stepButton));
+  return row.box;
+}
+function updateSteps(step) {
+  let anchor, offset, waiting;
+  if (navigationChanged) {
+    // 追加新轮或淘汰旧记录时，固定视图中第一条可见记录保持原位。
+    anchor = pinned && [...steps.children].find(el => el.offsetTop + el.offsetHeight > steps.scrollTop);
+    offset = anchor ? anchor.offsetTop - steps.scrollTop : 0;
+    const {groups, singles} = groupCalls();
+    const newest = groups.at(-1);
+    waiting = newest && !newest.box && !newest.items.length;
+    const rows = groups.map(row => roundView(row, row === newest));
+    syncRows(steps, rows.concat(singles.map(stepButton)));
+    put('count', byRequest.size + ' 次');
+    navigationChanged = false;
+  }
+  for (const item of byRequest.values()) {
+    const button = item.button;
     button.setAttribute('aria-pressed', String(item === step));
     const calls = item.response?.message.tool_calls;
     const title = !item.body.tools ? '无工具请求' : calls?.length ? names(calls) : item.response ? '生成回答' : state(item);
-    button.children[1].textContent = title;
-    button.children[3].textContent = item.body.messages.length + ' 条消息 · ' + state(item);
+    const description = item.body.messages.length + ' 条消息 · ' + state(item);
+    if (button.children[1].textContent !== title) button.children[1].textContent = title;
+    if (button.lastChild.textContent !== description) button.lastChild.textContent = description;
   }
-  while (steps.children.length > items.length) steps.lastChild.remove();
-  if (!pinned) steps.scrollTop = steps.scrollHeight;
-}
-
-const PAGE = 80;
-let limit;
-function showEvents(turn) {
-  const frames = $('frames');
-  put('received', '共 ' + turn.events.length + ' 条');
-  if (!$('events').open) return;
-  while (frames.childElementCount < Math.min(turn.events.length, limit)) {
-    const {ev, id} = turn.events[frames.childElementCount];
-    const row = field(ev.type, '', ev);
-    const summary = row.querySelector('summary');
-    const label = ev.name || ev.finish_reason || ev.body?.model || brief(ev.text);
-    summary.replaceChildren(node('span', 'time', elapsed(turn.at, ev.at)), node('code', '', ev.type),
-      node('span', 'hint', '#' + id + (ev.step ? ' · 调用 ' + ev.step : '') + (label ? ' · ' + label : '')));
-    frames.append(row);
+  tick();
+  if (anchor?.isConnected) steps.scrollTop = anchor.offsetTop - offset;
+  // 新轮可能先收到问题快照，此时选中的请求还属于上一轮。
+  if (!pinned && waiting) steps.scrollTop = steps.scrollHeight;
+  else if (!pinned && step && (revealLatest || selected !== step)) {
+    const row = rounds.get(step.turn.round);
+    if (row && revealLatest) {
+      row.open = undefined;
+      toggleRound(row, true);
+    }
+    const button = step.button;
+    if (!row || !row.list.hidden) {
+      const bottom = button.offsetTop + button.offsetHeight;
+      const top = row && bottom - row.box.offsetTop <= steps.clientHeight ? row.box.offsetTop : button.offsetTop;
+      if (top < steps.scrollTop) steps.scrollTop = top;
+      else if (bottom > steps.scrollTop + steps.clientHeight) steps.scrollTop = bottom - steps.clientHeight;
+    }
+    revealLatest = false;
   }
-  $('more').hidden = frames.childElementCount >= turn.events.length;
 }
 function tick() {
-  if (!shown) return;
-  put('elapsed', elapsed(shown.at, shown.end));
-  for (const button of $('steps').children) {
-    const step = button.item;
-    button.querySelector('.stamp').textContent = elapsed(step.at, step.end);
+  const current = course ? (latest?.round === course.round ? latest : null) : shown;
+  put('elapsed', current ? elapsed(current.at, current.end) : '');
+  for (const step of byRequest.values()) {
+    if (!step.button) continue;
+    const stamp = step.button.querySelector('.stamp');
+    const value = elapsed(step.at, step.end);
+    if (stamp.textContent !== value) stamp.textContent = value;
   }
 }
 function render() {
@@ -581,66 +705,58 @@ function render() {
   const step = pinned?.step ?? turn?.steps.at(-1);
   if (shown !== turn) {
     shown = turn;
-    if (!turn || turn.grouped) $('steps').replaceChildren();
-    $('frames').replaceChildren();
-    limit = PAGE;
     if (!course) {
       put('question', turn?.text ?? '等待课程发起请求');
       $('question').scrollTop = 0;
     }
   }
+  updateSteps(step);
   if (selected !== step) {
     selected = step;
     $('fields').replaceChildren();
     updateDetails = step ? stepView(step) : null;
   }
-  $('turns').disabled = !turn;
   $('follow').hidden = !pinned;
   put('msg', !pinned ? '正在跟随最新调用' :
-    latest === turn && step === turn.steps.at(-1) ? '已固定当前调用' : latest.grouped ? '最新 · 第 ' + latest.id + ' 轮' : '最新调用 #' + latest.id);
+    latest === turn && step === turn.steps.at(-1) ? '已固定当前调用' :
+      latest.round ? '最新 · 第 ' + latest.round + ' 轮' : '最新调用 #' + latest.id);
   $('empty').hidden = !!step;
   $('fields').hidden = !step;
   put('empty', turn?.error || (turn ? '等待模型请求' : '等待第一条请求'));
-  put('heading', step ? '第 ' + step.id + ' 次调用' : '调用详情');
+  const prefix = turn?.round ? '第 ' + turn.round + ' 轮 · ' : '';
+  put('heading', step ? prefix + '调用 #' + step.number : '调用详情');
   put('stage', step ? state(step) : turn?.error ? '调用失败' : '等待中');
   $('stage').classList.toggle('warning', !!(step?.error || turn?.error && !step));
-  if (course) showRound(step);
+  if (course) keepPosition(() => showRound(step));
   if (!turn) {
-    if (!$('turns').options.length) $('turns').append(node('option', '', '等待第一条请求'));
     if (!course) {
       put('lead', '状态');
-      put('termout', '等待课程发起请求…');
+      showPreview(null, '等待课程发起请求…');
     }
     put('count', '0 次');
-    put('received', '0 条');
     put('elapsed', '');
     return;
   }
-  $('turns').value = turn.id;
   if (!course) {
     const text = turn.answer && turn.answer !== step?.text && step === turn.steps.at(-1) ? turn.answer : '';
     const progress = [step?.body.model, state(step)].filter(Boolean).join(' · ');
     put('lead', turn.error ? '错误' : text ? '回答' : '状态');
-    $('termout').classList.toggle('warning', !!turn.error);
-    $('termout').classList.toggle('final', !!text);
-    displayText($('termout'), turn.error || text || progress, false);
+    out.classList.toggle('warning', !!turn.error);
+    out.classList.toggle('final', !!text);
+    showPreview(turn, turn.error || text || progress);
   }
-  updateSteps(turn, step);
   updateDetails?.();
-  showEvents(turn);
-  tick();
 }
 
-$('turns').onchange = () => {
-  const turn = historyByTurn.get(Number($('turns').value));
-  if (turn) choose(turn, turn.steps.at(-1));
+$('follow').onclick = () => {
+  pinned = null;
+  revealLatest = true;
+  trimHistory();
+  repaint();
 };
-$('follow').onclick = () => { pinned = null; trimHistory(); repaint(); };
-panel.addEventListener('click', e => {
+$('fields').addEventListener('click', e => {
   if (shown && !pinned && e.target.closest('summary')) choose(shown, selected);
 });
-$('events').ontoggle = repaint;
-$('more').onclick = () => { limit += PAGE; repaint(); };
 // 课程快照是唯一可操作的状态。历史事件只用于阅读，不能替代当前的授权。
 let course, online = false, sending = false, stopped = false, edits = 0;
 const draft = $('draft');
@@ -669,21 +785,17 @@ function showRound(step) {
   if (busy) {
     if (pending) status = '等待确认 · ' + pending.name;
     else if (tool) status = '正在执行 ' + tool.name;
-    else status = live && !live.end ? '调用 #' + live.requestId + ' · ' + state(live) : '正在处理…';
+    else status = live && !live.end ? '调用 #' + live.number + ' · ' + state(live) : '正在处理…';
   }
-  const reader = $('reader');
-  const grid = panel.querySelector('.grid');
-  const before = grid.getBoundingClientRect().top;
   put('caption', round ? '❯_  第 ' + round + ' 轮' : '❯_  课程对话');
   if ($('question').textContent !== text) {
     put('question', text || '等待提问');
     $('question').scrollTop = 0;
   }
   put('lead', error ? '提示' : result ? '回答' : '状态');
-  $('termout').classList.toggle('warning', !!error);
-  $('termout').classList.toggle('final', !!result);
-  displayText($('termout'), [error, result].filter(Boolean).join('\n') || status, false);
-  if (pinned && reader.scrollTop && before < 0) reader.scrollTop += grid.getBoundingClientRect().top - before;
+  out.classList.toggle('warning', !!error);
+  out.classList.toggle('final', !!result);
+  showPreview(round, [error, result].filter(Boolean).join('\n') || status);
 }
 
 function notice(message = '') {
@@ -732,6 +844,11 @@ function snapshot(next) {
     put('operation', next.pending?.name || '');
     put('preview', next.pending?.detail || '');
     $('composer').scrollTop = 0;
+  }
+  // 快照可能晚于请求，也可能在后台标签页的两次绘制之间连续到达。
+  if (next.round !== course?.round || next.text !== course?.text || next.busy !== course?.busy) {
+    if (next.round > 0) roundFor(next.round).question = brief(next.text);
+    navigationChanged = true;
   }
   course = next;
   online = source.readyState === EventSource.OPEN;
@@ -817,6 +934,7 @@ if (launcher) {
 // 每次激活都建立新订阅。同一实例来回切换，旧请求和旧定时器也不能再更新当前页面。
 function connect(prefix) {
   routePrefix = prefix;
+  previewSize.observe($('previewText'));
   connection(launcher ? '连接中' : 'SSE · 连接中', false);
   const stream = source = new EventSource(prefix + 'events');
   stream.onopen = () => {
@@ -850,13 +968,14 @@ function connect(prefix) {
   positions = [];
 }
 function detach() {
+  previewSize.disconnect();
   source.close();
   source = null;
   online = sending = false;
   clearInterval(timer);
   cancelAnimationFrame(frame);
   frame = null;
-  positions = [...panel.querySelectorAll('#reader,#steps,#question,#termout,#answer,#composer,#draft,pre')]
+  positions = [...panel.querySelectorAll('#reader,#steps,#question,#answer,#composer,#draft,pre')]
     .map(el => [el, el.scrollTop]).filter(([, y]) => y);
   panel.remove();
 }

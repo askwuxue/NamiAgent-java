@@ -32,7 +32,9 @@ class LiveInspectorTest {
             assertThat(page.headers().firstValue("Cache-Control")).contains("no-store");
             assertThat(page.headers().firstValue("Content-Security-Policy").orElse(""))
                     .contains("connect-src 'self'", "frame-ancestors 'none'");
-            assertThat(page.body()).contains("EventSource", "messages", "tools");
+            assertThat(page.body()).contains("EventSource", "messages", "tools")
+                    .doesNotContain("SSE 事件记录", "更多事件", "id=\"events\"", "id=\"received\"",
+                            "id=\"frames\"", "id=\"more\"");
             var forbidden = HttpRequest.newBuilder(url.resolve("events")).header("Origin", "https://example.org");
             var post = HttpRequest.newBuilder(url).POST(HttpRequest.BodyPublishers.noBody());
             assertThat(http.send(forbidden.build(), HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(403);
