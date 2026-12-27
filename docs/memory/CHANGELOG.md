@@ -1,3 +1,9 @@
+## 2026-12-27 · 标记 Java Agent 学习支线完成并补充逐课验收资料
+
+- **学习完成** 第 1 课「最小循环」至第 11 课「长期记忆」已完成代码自学与流程验收。在 [Java 课程阅读指南](../../README.md#java-lessons)和[项目记忆](PROJECT.md)标明完成状态。
+- **复习资料** [考生说明](../agent-exam/README.md)按课关联教程和 Java 实现，[考官手册](../agent-exam/examiner.md)提供情境题、判分依据和复验变式。一次只问一个问题，覆盖运行机制与设计取舍。
+- **共享台账** 补充 #19 的 Skill 与 MCP 复用方式及工具说明按需加载的设计取舍。未改动 Java 运行逻辑。
+
 ## 2026-12-26 · 配置独立主仓库并保留原 Fork 双推
 
 - **仓库** 将 `main` 的 45 个既有提交完整同步到独立仓库 `askwuxue/nami-agent-java`，原仓库 `askwuxue/NamiAgent-java` 保留 Fork 关系。两边的同步起点均为 `48c1361`。

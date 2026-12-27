@@ -117,6 +117,8 @@ cd lessons/lesson-11 && pytest -q
 
 ## Java 课程阅读指南
 
+**学习状态 · 已完成（2026-12-27）**　Java 版 Agent 流程学习支线已完成第 1 课「最小循环」至第 11 课「长期记忆」。复习时可用[逐课自测清单](docs/agent-exam/README.md)对照教程和源码。
+
 在 macOS 或 Linux 上准备 JDK 21，在环境变量或仓库根目录的 `.env` 设置 `API_KEY`。兼容服务还可以设置 `BASE_URL` 和 `MODEL`。从仓库根目录启动一次即可选课。
 
 ```sh

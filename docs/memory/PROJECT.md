@@ -4,12 +4,14 @@
 
 > **架构与迁移蓝图位置（按需加载）**：完整的 Java 重写架构契约与 13 个模块逐课规格已落档至 [`.agents/skills/nami-migration/`](../../.agents/skills/nami-migration/SKILL.md)——**仅在执行课程迁移/新建模块任务时按需读取，普通问答与读代码严禁加载**。
 
-- 最后核对：2026-12-18，11 课已迁移并接入 [统一启动器与课程阅读指南](../../README.md#java-lessons)，可从浏览器切换课程、继续对话和按提问查看调用历史。
+- **学习状态 · 已完成（2026-12-27）**。Java 版 Agent 流程学习支线已完成第 1～11 课的代码自学与逐课验收，至「长期记忆」结束，无待补课。
+- 11 课已迁移并接入[统一启动器与课程阅读指南](../../README.md#java-lessons)，可从浏览器切换课程、继续对话和按提问查看调用历史。
 - 主仓库为 [askwuxue/nami-agent-java](https://github.com/askwuxue/nami-agent-java)，原 [askwuxue/NamiAgent-java](https://github.com/askwuxue/NamiAgent-java) 保留与 [aa1143/NamiAgent](https://github.com/aa1143/NamiAgent) 的 Fork 关系。
 - 本机这份克隆的 `main` 跟踪主仓库的 `origin/main`。`git pull` 从主仓库拉取，`git push` 依次推送到主仓库和原 Fork。两次推送独立执行，可用 `git remote get-url --push --all origin` 核对目标，只有 Fork 失败时可用 `git push fork main` 单独重试。重新克隆不会继承双推配置。
 
 ## 1. 背景与架构概要
 
+- **复习方式**：从每课的 `main` 出发，沿一次任务跟踪模型请求、工具执行、结果回传和循环终止，再看后续课程在哪一步增加了什么能力。
 - **是什么**：基于开源 Python 教程与本地 Agent 项目「NamiAgent」（原基线 commit `13cdae0`），用纯 Java 21 标准库 + Jackson 3 逐课快照重写。
 - **目录与技术边界**：
   - 原仓库 `lessons/lesson-01..11`、`docs/01..18-*.md`、`web/index.html` 原地保留不删改。
@@ -93,7 +95,8 @@
 - **第 4 课的软/硬限是演示值**：`SOFT_LIMIT=16000` / `HARD_LIMIT=24000` 是原版注释里"方便你复现"的小值，实际按模型窗口比例设置；阈值判断用的是上一轮 API 返回的真实 `prompt_tokens`（存在 `TokenUsage` 盒子里跨轮共享，重启进程后从 0 重新积累）。
 - **第 4 课的会话文件在工作区外**：状态目录默认 `~/.nami-agent`（`NAMI_STATE_DIR` 可覆盖），会话存在 `sessions/<name>.json`，Agent 的文件工具碰不到（设计如此，防误改）；真机跑过后可在该目录查看 pretty JSON。压缩摘要那一次模型调用不带 `tools`。
 
-## 4. 下一步
+## 4. 学习范围与复习
 
-- **全部 11 课迁移已完成**，统一启动器和各课独立入口均可用。
+- 本阶段目标是理解 Java 版 Agent 的运行流程和设计原因。第 12～18 篇产品分析与对比不在本阶段范围内。独立实现和生产环境设计能力未在本次考试中评估。
+- 如需复习或重考，按[考生说明](../agent-exam/README.md)和[考官手册](../agent-exam/examiner.md)进行。每次只问一个问题，等用户回答再继续。聚焦 Agent 机制，不考语法、API 和配置，交卷后统一讲评。
 - 可选后续：**`nami-web`**（阶段 4，浏览器双栏实时可视化 + `--demo` 剧本模式，规格在 `LESSON_SPECS.md` 的 `## [WEB]` 锚点）——用户尚未批准，未开工。
